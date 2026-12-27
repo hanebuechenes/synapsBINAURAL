@@ -198,7 +198,7 @@ HTML = r"""<!doctype html>
 .out-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#dce7f7;word-break:break-all}
 .out-meta{font-size:11px;color:#899bb8;margin-top:2px}
 .out-actions{display:flex;gap:4px;flex-wrap:nowrap;flex-shrink:0}
-.out-actions button,.out-actions a{font-size:11px;padding:3px 7px;border-radius:5px;border:1px solid #32425c;background:#162032;color:#dce7f7;text-decoration:none;cursor:pointer}
+.out-actions button,.out-actions a{font-family:system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;padding:4px 10px;border-radius:5px;border:1px solid #32425c;background:#162032;color:#dce7f7;text-decoration:none;cursor:pointer;line-height:1.2}
 .out-actions button.pub{border-color:#2b7a5d;background:#12382b;color:#9cf5cf}
 .out-actions button.del{border-color:#7a313b;background:#331419;color:#ffadb8}
 
