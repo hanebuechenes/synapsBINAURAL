@@ -1,0 +1,35 @@
+{
+  "id": "bnr_theta_drift_01",
+  "title": "Tiefenstrom - Theta Drift",
+  "seed": 42101,
+  "duration_sec": 1800,
+  "sample_rate": 48000,
+  "base_hz": 148.0,
+  "drift_hz": 4.0,
+  "drift_period_sec": 300.0,
+  "dc_block": true,
+  "binaural_gain_db": -20.5,
+  "target_lufs": -16.0,
+  "true_peak_db": -1.0,
+  "fade_in_sec": 15.0,
+  "fade_out_sec": 20.0,
+  "duck_binaural_on_peaks": true,
+  "register_render": false,
+  "beat_ramp": [
+    { "t_sec": 0,    "beat_hz": 8.0, "curve": "cosine" },
+    { "t_sec": 900,  "beat_hz": 5.5, "curve": "cosine" },
+    { "t_sec": 1800, "beat_hz": 4.2, "curve": "cosine" }
+  ],
+  "atmosphere": {
+    "sources": [
+      {
+        "type": "synaps_dsp",
+        "path": "/opt/synapsDSP/modules/biorhythm.synapsdsp/bin/linux_x86_64/libbiorhythm.so",
+        "gain_db": -10.5,
+        "pan": -0.15,
+        "mod_depth": 0.40,
+        "mod_rate_hz": 0.025
+      }
+    ]
+  }
+}

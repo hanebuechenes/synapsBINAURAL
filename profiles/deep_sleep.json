@@ -1,0 +1,35 @@
+{
+  "id": "bnr_deep_sleep_01",
+  "title": "Myelin - Delta Sleep Chamber",
+  "seed": 42202,
+  "duration_sec": 2400,
+  "sample_rate": 48000,
+  "base_hz": 128.0,
+  "drift_hz": 3.0,
+  "drift_period_sec": 360.0,
+  "dc_block": true,
+  "binaural_gain_db": -22.0,
+  "target_lufs": -17.0,
+  "true_peak_db": -1.5,
+  "fade_in_sec": 20.0,
+  "fade_out_sec": 30.0,
+  "duck_binaural_on_peaks": true,
+  "register_render": false,
+  "beat_ramp": [
+    { "t_sec": 0,    "beat_hz": 6.0, "curve": "cosine" },
+    { "t_sec": 1200, "beat_hz": 3.0, "curve": "cosine" },
+    { "t_sec": 2400, "beat_hz": 1.8, "curve": "cosine" }
+  ],
+  "atmosphere": {
+    "sources": [
+      {
+        "type": "synaps_dsp",
+        "path": "/opt/synapsDSP/modules/biorhythm.synapsdsp/bin/linux_x86_64/libbiorhythm.so",
+        "gain_db": -9.5,
+        "pan": 0.0,
+        "mod_depth": 0.25,
+        "mod_rate_hz": 0.018
+      }
+    ]
+  }
+}

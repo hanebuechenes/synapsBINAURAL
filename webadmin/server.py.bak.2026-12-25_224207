@@ -1,0 +1,704 @@
+import ctypes
+import json
+import os
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path("/opt/synaps_binaural_render")
+PROFILES = ROOT / "profiles"
+WAVES = ROOT / "waves"
+JOBS = ROOT / "jobs"
+BIN = ROOT / "build" / "synaps_binaural_render"
+DSP_ROOT = Path("/opt/synapsDSP/modules")
+LOCK = threading.Lock()
+STATE = {"running": False, "last_rc": None, "last_log": ""}
+
+
+class ParamInfo(ctypes.Structure):
+    _fields_ = [
+        ("index", ctypes.c_uint32), ("id", ctypes.c_char * 64), ("name", ctypes.c_char * 64),
+        ("unit", ctypes.c_char * 16), ("group", ctypes.c_char * 64), ("min_val", ctypes.c_float),
+        ("max_val", ctypes.c_float), ("default_val", ctypes.c_float), ("step_val", ctypes.c_float),
+        ("curve", ctypes.c_uint32), ("flags", ctypes.c_uint32),
+    ]
+
+
+class IoSpec(ctypes.Structure):
+    _fields_ = [
+        ("audio_inputs", ctypes.c_uint32), ("audio_outputs", ctypes.c_uint32),
+        ("mod_inputs", ctypes.c_uint32), ("mod_outputs", ctypes.c_uint32),
+        ("max_block_size", ctypes.c_uint32),
+    ]
+
+
+class Api(ctypes.Structure):
+    _fields_ = [
+        ("abi_major", ctypes.c_uint32), ("abi_minor", ctypes.c_uint32),
+        ("create", ctypes.c_void_p), ("destroy", ctypes.c_void_p), ("reset", ctypes.c_void_p),
+        ("set_sample_rate", ctypes.c_void_p), ("get_io_spec", ctypes.c_void_p),
+        ("get_param_count", ctypes.c_void_p), ("get_param_info", ctypes.c_void_p),
+        ("set_param", ctypes.c_void_p), ("get_param", ctypes.c_void_p), ("process", ctypes.c_void_p),
+    ]
+
+
+def inspect_so(so_path: str) -> dict:
+    p = Path(so_path)
+    if not p.is_file():
+        return {"error": f"Nicht gefunden: {so_path}"}
+    try:
+        lib = ctypes.CDLL(str(p))
+        lib.synaps_dsp_get_api.restype = ctypes.POINTER(Api)
+        api = lib.synaps_dsp_get_api().contents
+        inst = ctypes.c_void_p()
+        create_fn = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_double, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p))(api.create)
+        destroy_fn = ctypes.CFUNCTYPE(None, ctypes.c_void_p)(api.destroy)
+        if create_fn(48000.0, 1024, ctypes.byref(inst)) != 0 or not inst.value:
+            return {"error": "create() fehlgeschlagen"}
+        io_info = {"in": 0, "out": 2, "mod_in": 0, "mod_out": 0}
+        if api.get_io_spec:
+            io = IoSpec()
+            ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(IoSpec))(api.get_io_spec)(inst, ctypes.byref(io))
+            io_info = {"in": io.audio_inputs, "out": io.audio_outputs, "mod_in": io.mod_inputs, "mod_out": io.mod_outputs}
+        params = []
+        if api.get_param_count and api.get_param_info:
+            cnt = ctypes.CFUNCTYPE(ctypes.c_uint32, ctypes.c_void_p)(api.get_param_count)(inst)
+            info_fn = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ParamInfo))(api.get_param_info)
+            for i in range(cnt):
+                pi = ParamInfo()
+                if info_fn(inst, i, ctypes.byref(pi)) == 0:
+                    params.append({
+                        "index": i, "id": pi.id.decode(errors="ignore"), "name": pi.name.decode(errors="ignore"),
+                        "unit": pi.unit.decode(errors="ignore"), "min": round(float(pi.min_val), 4),
+                        "max": round(float(pi.max_val), 4), "default": round(float(pi.default_val), 4),
+                        "step": round(float(pi.step_val), 4), "curve": int(pi.curve), "flags": int(pi.flags),
+                    })
+        destroy_fn(inst)
+        return {"path": str(p), "io": io_info, "params": params}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+FX_EXCLUDE_TOKENS = (
+    "kick", "snare", "hat", "perc", "drum", "rim", "clap", "tom", "cymbal",
+    "bd", "sd", "bass", "sub", "synth", "voice", "kalimba", "grids", "marbles",
+    "peaks", "plaits", "braids", "tides", "siren", "chord", "stab"
+)
+
+def is_fx_module(mod_name: str, io_info: dict) -> bool:
+    low = mod_name.lower()
+    if any(tok in low for tok in FX_EXCLUDE_TOKENS):
+        return False
+    if low.startswith("chain_") or "reverb" in low or "delay" in low or "chorus" in low or "phaser" in low or "filter" in low or "comp" in low or "duck" in low or "saturator" in low or "bitcrusher" in low or "diffus" in low:
+        return True
+    if low in ("mi_clouds", "mi_warps", "mi_rings"):
+        return True
+    return io_info.get("in", 0) > 0 and io_info.get("out", 0) > 0
+
+def list_modules() -> list:
+    if not DSP_ROOT.exists():
+        return []
+    out = []
+    for so in sorted(DSP_ROOT.glob("*.synapsdsp/bin/linux_x86_64/*.so")):
+        mod_name = so.parts[-4].replace(".synapsdsp", "")
+        io_info = {"in": 0, "out": 2}
+        try:
+            lib = ctypes.CDLL(str(so))
+            lib.synaps_dsp_get_api.restype = ctypes.POINTER(Api)
+            api = lib.synaps_dsp_get_api().contents
+            inst = ctypes.c_void_p()
+            if api.create and api.destroy and api.get_io_spec:
+                rc = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_double, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p))(api.create)(48000.0, 1024, ctypes.byref(inst))
+                if rc == 0 and inst.value:
+                    io = IoSpec()
+                    ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(IoSpec))(api.get_io_spec)(inst, ctypes.byref(io))
+                    io_info = {"in": int(io.audio_inputs), "out": int(io.audio_outputs)}
+                    ctypes.CFUNCTYPE(None, ctypes.c_void_p)(api.destroy)(inst)
+        except Exception:
+            pass
+        out.append({
+            "name": mod_name,
+            "file": so.name,
+            "path": str(so),
+            "is_fx": is_fx_module(mod_name, io_info),
+            "io": io_info,
+        })
+    return out
+
+
+HTML = r"""<!doctype html>
+<meta charset="utf-8">
+<title>synapsLABS Binaural Admin</title>
+<style>
+  :root{--bg:#0b0e13;--card:#131922;--card2:#0e131b;--line:#253142;--txt:#e6edf3;--mut:#8b9bb0;--ok:#22c55e}
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--txt);font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin:18px}
+  h2{margin:0 0 14px;font-size:18px}
+  h3{margin:0 0 10px;font-size:13px;color:#c7d4e5;text-transform:uppercase;letter-spacing:.6px}
+  .row{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;flex:1;min-width:340px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+  label{display:flex;flex-direction:column;gap:3px;color:var(--mut);font-size:11px}
+  button,select,input{background:#1b2432;color:var(--txt);border:1px solid #334358;border-radius:6px;padding:6px 9px;font:inherit}
+  button{cursor:pointer}button:hover{background:#263448}
+  button.primary{background:#1d4ed8;border-color:#2563eb}
+  button.danger{background:#3f1d24;border-color:#7f1d1d;color:#fecaca}
+  pre{background:#080b10;padding:12px;border-radius:6px;overflow:auto;white-space:pre-wrap;word-break:break-word;margin:0;border:1px solid #1d2633}
+  #files{max-height:220px}#log{min-height:360px;max-height:60vh;font-size:12.5px}
+  .src{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:10px}
+  .fx{background:#090d14;border:1px dashed #2e3f57;border-radius:6px;padding:8px;margin-top:8px}
+  .src-head{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+  .src-head select.modsel{flex:1;min-width:200px}
+  .params-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:6px;margin-top:8px;padding:8px;background:#080b10;border:1px solid #1e293b;border-radius:6px}
+  .badge{display:inline-block;padding:2px 6px;border-radius:4px;background:#1e293b;color:#93c5fd;font-size:11px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .ramp-row{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}.ramp-row input{width:95px}
+  svg.morph-svg{width:100%;height:64px;background:#080b10;border:1px solid #1e293b;border-radius:6px;margin-top:8px}
+</style>
+
+<h2>synapsLABS Binaural Admin <span class="badge">audio:8096</span></h2>
+
+<div class="row">
+  <div class="card">
+    <h3>Profil & Render</h3>
+    <div class="bar" style="margin-top:0">
+      <select id="prof" onchange="loadProfile()" style="min-width:210px;max-width:100%"></select>
+      <input id="dur" type="number" value="180" min="10" max="14400" style="width:85px"> s
+      <button onclick="runJob(false)">Test/Render FLAC</button>
+      <button class="primary" onclick="runJob(true)">Render + 60s MP3 + NFS Sync</button>
+    </div>
+    <div class="bar" style="margin-top:8px">
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--mut);font-size:12px">
+        Job-File
+        <select id="jobfile" style="min-width:210px;max-width:100%"></select>
+      </label>
+      <button onclick="loadJobFile()">Job laden</button>
+      <input id="job_name" placeholder="name.job.json" style="width:185px">
+      <button onclick="saveJobFile()">Job speichern</button>
+      <span id="job_msg" style="color:var(--ok);font-size:12px"></span>
+    </div>
+    <p id="status" style="margin:10px 0 0;color:var(--mut)">Bereit</p>
+  </div>
+  <div class="card">
+    <h3>Outputs (./waves)</h3>
+    <pre id="files">lade...</pre>
+  </div>
+</div>
+
+<div class="row">
+  <div class="card" style="flex:1.05">
+    <h3>Binaural & Master Optionen</h3>
+    <div class="grid">
+      <label>Render-ID <input id="p_id"></label>
+      <label>Titel <input id="p_title"></label>
+      <label>Seed <input id="p_seed" type="number"></label>
+      <label>Sample Rate <input id="p_sr" type="number" step="100"></label>
+      <label>Duration (s) <input id="p_dur" type="number"></label>
+      <label>Base Hz <input id="p_base_hz" type="number" step="0.5"></label>
+      <label>Drift Hz <input id="p_drift_hz" type="number" step="0.1"></label>
+      <label>Drift Period <input id="p_drift_period" type="number"></label>
+      <label>Bin Gain (dB) <input id="p_bin_gain" type="number" step="0.5"></label>
+      <label>Target LUFS <input id="p_lufs" type="number" step="0.5"></label>
+      <label>True Peak <input id="p_tp" type="number" step="0.1"></label>
+      <label>Fade In <input id="p_fi" type="number"></label>
+      <label>Fade Out <input id="p_fo" type="number"></label>
+    </div>
+    <div class="bar">
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--txt)"><input id="p_dc" type="checkbox"> DC-Block</label>
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--txt)"><input id="p_duck" type="checkbox"> Duck Binaural</label>
+    </div>
+
+        <h3 style="margin-top:14px">Binaural Morph (sinnvolle Korridore)</h3>
+    <div class="bar" style="margin-top:4px">
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--txt)"><input id="bm_en" type="checkbox"> Aktiv</label>
+    </div>
+    <div class="grid" style="margin-top:6px">
+      <label>Depth (0..1) <input id="bm_depth" type="number" step="0.05" min="0" max="1" value="0.25"></label>
+      <label>Ramp Blend <input id="bm_blend" type="number" step="0.05" min="0" max="0.75" value="0.25"></label>
+      <label>Smooth (s) <input id="bm_smooth" type="number" step="10" min="15" max="1800" value="120"></label>
+      <label>Beat Min Hz <input id="bm_bmin" type="number" step="0.5" min="1" max="35" value="2.0"></label>
+      <label>Beat Max Hz <input id="bm_bmax" type="number" step="0.5" min="1.5" max="40" value="18.0"></label>
+      <label>Base Min Hz <input id="bm_cmin" type="number" step="5" min="80" max="240" value="120"></label>
+      <label>Base Max Hz <input id="bm_cmax" type="number" step="5" min="120" max="360" value="240"></label>
+      <label>Drift Max Hz <input id="bm_dmax" type="number" step="0.5" min="0" max="15" value="8.0"></label>
+      <label>Seed Offset <input id="bm_seed" type="number" step="1" value="777"></label>
+    </div>
+
+    <h3 style="margin-top:14px">Beat Ramp <button onclick="addRampPoint()" style="margin-left:8px;padding:3px 8px">+ Punkt</button></h3>
+    <div id="ramp_list"></div>
+
+    <h3 style="margin-top:14px">Master FX Chain <button onclick="addMasterFx()" style="margin-left:8px;padding:3px 8px">+ Master FX</button></h3>
+    <div id="master_fx_list"></div>
+
+    <div class="bar" style="margin-top:12px">
+      <button class="primary" onclick="saveProfile(false)">Profil speichern</button>
+      <input id="save_as" placeholder="neuer_name.json" style="width:170px">
+      <button onclick="saveProfile(true)">Speichern als...</button>
+      <span id="save_msg" style="color:var(--ok)"></span>
+    </div>
+  </div>
+
+  <div class="card" style="flex:1.65">
+    <h3>synapsDSP Module, FX-Inserts & Morphspuren <button onclick="addSource()" style="margin-left:8px;padding:3px 8px">+ Modul hinzufügen</button></h3>
+    <div id="sources_list"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Log (Live)</h3>
+  <pre id="log">(noch kein Log)</pre>
+</div>
+
+<script>
+let MODULES = [];
+let CURRENT = null;
+let INSPECTED = {};
+
+function hash01(seed, k){
+  let x = (BigInt(seed) ^ (BigInt(k) * 0x517cc1b727220a95n)) & 0xffffffffffffffffn;
+  x = ((x ^ (x >> 30n)) * 0xbf58476d1ce4e5b9n) & 0xffffffffffffffffn;
+  x = ((x ^ (x >> 27n)) * 0x94d049bb133111ebn) & 0xffffffffffffffffn;
+  x = (x ^ (x >> 31n)) & 0xffffffffn;
+  return Number(x) / 4294967296.0;
+}
+
+function morphCurveSvg(obj){
+  const seed = Number(document.getElementById('p_seed').value || 42091) ^ ((Number(obj.morph_seed_offset || 0) * 2654435761) >>> 0);
+  const depth = Number(obj.mod_depth ?? 0.35);
+  const dur = Math.max(60, Number(document.getElementById('p_dur').value || 1800));
+  const colors = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24'];
+  let paths = [];
+  for(let p=0; p<4; p++){
+    const pseed = (seed ^ ((p+1)*0x9e3779b9)) >>> 0;
+    const a0 = 0.25 + 0.5*hash01(pseed, 3), a1 = 0.20 + 0.55*hash01(pseed, 4), ph = hash01(pseed, 1) * Math.PI * 2;
+    let pts = [];
+    for(let k=0; k<=36; k++){
+      const prog = k/36, t = prog * dur;
+      const macro = a0 + (a1 - a0) * (0.5 - 0.5 * Math.cos(Math.PI * prog));
+      const lfo = Math.sin(2*Math.PI*(obj.mod_rate_hz||0.035)*(0.5+p*0.25)*t + ph);
+      const u = Math.max(0.05, Math.min(0.95, macro + depth * 0.45 * lfo));
+      pts.push(`${k===0?'M':'L'}${(prog*560).toFixed(1)},${((1-u)*54+5).toFixed(1)}`);
+    }
+    paths.push(`<path d="${pts.join(' ')}" fill="none" stroke="${colors[p]}" stroke-width="1.5" opacity="0.88"/>`);
+  }
+  return `<svg class="morph-svg" viewBox="0 0 560 64">${paths.join('')}</svg>`;
+}
+
+function fxSlotHtml(fx, refExpr, keyTag){
+  fx.param_overrides = fx.param_overrides || {};
+  const fxMods = MODULES.filter(m => m.is_fx);
+  const opts = fxMods.map(m => `<option value="${m.path}" ${fx.path===m.path?'selected':''}>${m.name} (${m.file})</option>`).join('');
+  const insp = INSPECTED[fx.path];
+  let pHtml = '';
+  if(insp && insp.params){
+    pHtml = `<div class="params-grid">` + insp.params.map(p => {
+      const cur = fx.param_overrides[p.id] ?? p.default;
+      return `<label>${p.id} (${p.min}..${p.max} ${p.unit})
+        <input type="number" step="${p.step||0.01}" value="${cur}" onchange="${refExpr}.param_overrides['${p.id}']=Number(this.value)">
+      </label>`;
+    }).join('') + `</div>`;
+  }
+  return `
+  <div class="fx">
+    <div class="src-head">
+      <span class="badge">FX</span>
+      <select class="modsel" onchange="${refExpr}.path=this.value;renderAll()"><option value="">-- FX Modul --</option>${opts}</select>
+      <label style="flex-direction:row;align-items:center;gap:4px;color:var(--txt)">
+        <input type="checkbox" ${fx.smart_morph!==false?'checked':''} onchange="${refExpr}.smart_morph=this.checked;renderAll()"> Morph
+      </label>
+      <button onclick="inspectPath('${fx.path}')">Params</button>
+      <button class="danger" onclick="removeFx('${keyTag}')">x</button>
+    </div>
+    <div class="grid">
+      <label>Wet (0..1) <input type="number" step="0.05" min="0" max="1" value="${fx.wet??0.65}" onchange="${refExpr}.wet=Number(this.value)"></label>
+      <label>Mod Depth <input type="number" step="0.05" min="0" max="1" value="${fx.mod_depth??0.30}" onchange="${refExpr}.mod_depth=Number(this.value);renderAll()"></label>
+      <label>Mod Rate <input type="number" step="0.005" value="${fx.mod_rate_hz??0.03}" onchange="${refExpr}.mod_rate_hz=Number(this.value);renderAll()"></label>
+      <label>Smooth (s) <input type="number" step="5" value="${fx.morph_smooth_sec??50}" onchange="${refExpr}.morph_smooth_sec=Number(this.value);renderAll()"></label>
+      <label>Seed Off <input type="number" value="${fx.morph_seed_offset??0}" onchange="${refExpr}.morph_seed_offset=Number(this.value);renderAll()"></label>
+    </div>
+    ${fx.smart_morph!==false ? morphCurveSvg(fx) : ''}
+    ${pHtml}
+  </div>`;
+}
+
+function removeFx(tag){
+  if(tag.startsWith('m:')){
+    CURRENT.master_fx.splice(Number(tag.slice(2)), 1);
+  } else {
+    const [, si, fi] = tag.split(':').map(Number);
+    CURRENT.atmosphere.sources[si].fx_chain.splice(fi, 1);
+  }
+  renderAll();
+}
+
+function addMasterFx(){
+  CURRENT.master_fx = CURRENT.master_fx || [];
+  const fxMods = MODULES.filter(m => m.is_fx);
+  const defFx = fxMods.find(m => m.name.includes('reverb') || m.name.includes('cloud')) || fxMods[0] || MODULES[0];
+  CURRENT.master_fx.push({path: defFx?defFx.path:'', wet:0.35, mod_depth:0.25, mod_rate_hz:0.025, smart_morph:true, morph_smooth_sec:60, morph_seed_offset:0, param_overrides:{}});
+  renderAll();
+}
+
+function addSourceFx(si){
+  const s = CURRENT.atmosphere.sources[si];
+  s.fx_chain = s.fx_chain || [];
+  const fxMods = MODULES.filter(m => m.is_fx);
+  const defFx = fxMods.find(m => m.name.includes('reverb') || m.name.includes('cloud')) || fxMods[0] || MODULES[0];
+  s.fx_chain.push({path: defFx?defFx.path:'', wet:0.65, mod_depth:0.30, mod_rate_hz:0.03, smart_morph:true, morph_smooth_sec:50, morph_seed_offset:0, param_overrides:{}});
+  renderAll();
+}
+
+function renderAll(){
+  renderRamp();
+  renderMasterFx();
+  renderSources();
+}
+
+function renderMasterFx(){
+  CURRENT.master_fx = CURRENT.master_fx || [];
+  document.getElementById('master_fx_list').innerHTML =
+    CURRENT.master_fx.map((fx, fi) => fxSlotHtml(fx, `CURRENT.master_fx[${fi}]`, `m:${fi}`)).join('') ||
+    '<p style="color:var(--mut);margin:4px 0">Kein Master-FX.</p>';
+}
+
+function renderSources(){
+  CURRENT.atmosphere = CURRENT.atmosphere || {};
+  const list = (CURRENT.atmosphere.sources = CURRENT.atmosphere.sources || []);
+  document.getElementById('sources_list').innerHTML = list.map((s, i) => {
+    s.param_overrides = s.param_overrides || {};
+    s.fx_chain = s.fx_chain || [];
+    const opts = MODULES.map(m => `<option value="${m.path}" ${s.path===m.path?'selected':''}>${m.name} (${m.file})</option>`).join('');
+    const insp = INSPECTED[s.path];
+    let pHtml = '';
+    if(insp && insp.params){
+      pHtml = `<div class="params-grid">` + insp.params.map(p => {
+        const cur = s.param_overrides[p.id] ?? p.default;
+        return `<label>${p.id} (${p.min}..${p.max} ${p.unit})
+          <input type="number" step="${p.step||0.01}" value="${cur}" onchange="CURRENT.atmosphere.sources[${i}].param_overrides['${p.id}']=Number(this.value)">
+        </label>`;
+      }).join('') + `</div>`;
+    }
+    const fxHtml = s.fx_chain.map((fx, fi) => fxSlotHtml(fx, `CURRENT.atmosphere.sources[${i}].fx_chain[${fi}]`, `s:${i}:${fi}`)).join('');
+    return `
+    <div class="src">
+      <div class="src-head">
+        <select onchange="CURRENT.atmosphere.sources[${i}].type=this.value">
+          <option value="synaps_dsp" ${(s.type||'synaps_dsp')==='synaps_dsp'?'selected':''}>synaps_dsp</option>
+          <option value="wav_loop" ${s.type==='wav_loop'?'selected':''}>wav_loop</option>
+        </select>
+        <select class="modsel" onchange="CURRENT.atmosphere.sources[${i}].path=this.value;renderAll()"><option value="">-- Modul --</option>${opts}</select>
+        <label style="flex-direction:row;align-items:center;gap:5px;color:var(--txt)">
+          <input type="checkbox" ${s.smart_morph?'checked':''} onchange="CURRENT.atmosphere.sources[${i}].smart_morph=this.checked;renderAll()"> Smart Morph
+        </label>
+        <button onclick="inspectPath(CURRENT.atmosphere.sources[${i}].path)">Params</button>
+        <button onclick="addSourceFx(${i})">+ FX Insert</button>
+        <button class="danger" onclick="CURRENT.atmosphere.sources.splice(${i},1);renderAll()">Löschen</button>
+      </div>
+      <div class="grid">
+        <label>Gain (dB) <input type="number" step="0.5" value="${s.gain_db??-12}" onchange="CURRENT.atmosphere.sources[${i}].gain_db=Number(this.value)"></label>
+        <label>Pan <input type="number" step="0.05" value="${s.pan??0}" onchange="CURRENT.atmosphere.sources[${i}].pan=Number(this.value)"></label>
+        <label>Mod Depth <input type="number" step="0.05" min="0" max="1" value="${s.mod_depth??0.35}" onchange="CURRENT.atmosphere.sources[${i}].mod_depth=Number(this.value);renderAll()"></label>
+        <label>Mod Rate <input type="number" step="0.005" value="${s.mod_rate_hz??0.035}" onchange="CURRENT.atmosphere.sources[${i}].mod_rate_hz=Number(this.value);renderAll()"></label>
+        <label>Smooth (s) <input type="number" step="5" value="${s.morph_smooth_sec??45}" onchange="CURRENT.atmosphere.sources[${i}].morph_smooth_sec=Number(this.value);renderAll()"></label>
+        <label>Seed Off <input type="number" value="${s.morph_seed_offset??0}" onchange="CURRENT.atmosphere.sources[${i}].morph_seed_offset=Number(this.value);renderAll()"></label>
+      </div>
+      ${s.smart_morph ? morphCurveSvg(s) : ''}
+      ${pHtml}
+      ${fxHtml}
+    </div>`;
+  }).join('') || '<p style="color:var(--mut)">Keine Module im Profil.</p>';
+}
+
+function renderRamp(){
+  const list = (CURRENT.beat_ramp = CURRENT.beat_ramp || []);
+  document.getElementById('ramp_list').innerHTML = list.map((pt, i) => `
+    <div class="ramp-row">
+      <label>t_sec <input type="number" value="${pt.t_sec}" onchange="CURRENT.beat_ramp[${i}].t_sec=Number(this.value)"></label>
+      <label>beat_hz <input type="number" step="0.1" value="${pt.beat_hz}" onchange="CURRENT.beat_ramp[${i}].beat_hz=Number(this.value)"></label>
+      <label>curve <select onchange="CURRENT.beat_ramp[${i}].curve=this.value">
+        <option value="cosine" ${pt.curve==='cosine'?'selected':''}>cosine</option>
+        <option value="linear" ${pt.curve==='linear'?'selected':''}>linear</option>
+      </select></label>
+      <button class="danger" onclick="CURRENT.beat_ramp.splice(${i},1);renderRamp()">x</button>
+    </div>`).join('');
+}
+function addRampPoint(){ CURRENT.beat_ramp = CURRENT.beat_ramp || []; CURRENT.beat_ramp.push({t_sec:Number(document.getElementById('p_dur').value||1800), beat_hz:6.0, curve:'cosine'}); renderRamp(); }
+function addSource(){
+  CURRENT.atmosphere = CURRENT.atmosphere || {}; CURRENT.atmosphere.sources = CURRENT.atmosphere.sources || [];
+  const defMod = MODULES.find(m => m.name === 'biorhythm') || MODULES[0];
+  CURRENT.atmosphere.sources.push({type:'synaps_dsp', path:defMod?defMod.path:'', gain_db:-11, pan:0, mod_depth:0.35, mod_rate_hz:0.035, smart_morph:true, morph_smooth_sec:45, morph_seed_offset:0, param_overrides:{}, fx_chain:[]});
+  renderAll();
+}
+async function inspectPath(path){
+  if(!path) return;
+  const r = await (await fetch('/api/inspect?path=' + encodeURIComponent(path))).json();
+  if(!r.error){ INSPECTED[path] = r; renderAll(); }
+}
+async function init(){
+  const m = await (await fetch('/api/modules')).json();
+  MODULES = m.modules || [];
+  await refresh(true);
+  setInterval(() => refresh(false), 1500);
+}
+async function refresh(loadFirst){
+  const r = await (await fetch('/api/status')).json();
+  const sel = document.getElementById('prof'); const prev = sel.value;
+  sel.innerHTML = r.profiles.map(p=>`<option value="${p}">${p}</option>`).join('');
+  if(prev && r.profiles.includes(prev)) sel.value = prev;
+  document.getElementById('files').textContent = r.files.join('\n') || '(leer)';
+  const logEl = document.getElementById('log');
+  if(r.log){ logEl.textContent = r.log; logEl.scrollTop = logEl.scrollHeight; }
+  const jsel = document.getElementById('jobfile');
+  if(jsel && Array.isArray(r.jobs)){
+    const jprev = jsel.value;
+    jsel.innerHTML = '<option value="">-- Job wählen --</option>' + r.jobs.map(j=>`<option value="${j}">${j}</option>`).join('');
+    if(jprev && r.jobs.includes(jprev)) jsel.value = jprev;
+  }
+  document.getElementById('status').textContent = r.running ? 'Rendert / Synced...' : ('Idle (rc=' + (r.last_rc ?? '-') + ')');
+  if(loadFirst && sel.value) await loadProfile();
+}
+async function loadProfile(){
+  const name = document.getElementById('prof').value; if(!name) return;
+  CURRENT = await (await fetch('/api/profile?name=' + encodeURIComponent(name))).json();
+  for(const [k,id] of [['id','p_id'],['title','p_title'],['seed','p_seed'],['sample_rate','p_sr'],['duration_sec','p_dur'],
+    ['base_hz','p_base_hz'],['drift_hz','p_drift_hz'],['drift_period_sec','p_drift_period'],['binaural_gain_db','p_bin_gain'],
+    ['target_lufs','p_lufs'],['true_peak_db','p_tp'],['fade_in_sec','p_fi'],['fade_out_sec','p_fo']]){
+    document.getElementById(id).value = CURRENT[k] ?? '';
+  }
+  document.getElementById('p_dc').checked = CURRENT.dc_block !== false;
+  document.getElementById('p_duck').checked = CURRENT.duck_binaural_on_peaks !== false;
+  const bm = CURRENT.binaural_morph || {};
+  document.getElementById('bm_en').checked = !!bm.enabled;
+  document.getElementById('bm_depth').value = bm.depth ?? 0.25;
+  document.getElementById('bm_blend').value = bm.ramp_blend ?? 0.25;
+  document.getElementById('bm_smooth').value = bm.smooth_sec ?? 120;
+  document.getElementById('bm_bmin').value = bm.beat_min_hz ?? 2.0;
+  document.getElementById('bm_bmax').value = bm.beat_max_hz ?? 18.0;
+  document.getElementById('bm_cmin').value = bm.base_min_hz ?? 120;
+  document.getElementById('bm_cmax').value = bm.base_max_hz ?? 240;
+  document.getElementById('bm_dmax').value = bm.drift_max_hz ?? 8.0;
+  document.getElementById('bm_seed').value = bm.seed_offset ?? 777;
+  renderAll();
+}
+async function saveProfile(saveAs){
+  let name = saveAs ? document.getElementById('save_as').value.trim() : document.getElementById('prof').value;
+  if(!name) return; if(!name.endsWith('.json')) name += '.json';
+  CURRENT.id = document.getElementById('p_id').value.trim();
+  CURRENT.title = document.getElementById('p_title').value.trim();
+  for(const [k,id] of [['seed','p_seed'],['sample_rate','p_sr'],['duration_sec','p_dur'],
+    ['base_hz','p_base_hz'],['drift_hz','p_drift_hz'],['drift_period_sec','p_drift_period'],['binaural_gain_db','p_bin_gain'],
+    ['target_lufs','p_lufs'],['true_peak_db','p_tp'],['fade_in_sec','p_fi'],['fade_out_sec','p_fo']]){
+    CURRENT[k] = Number(document.getElementById(id).value || 0);
+  }
+  CURRENT.dc_block = document.getElementById('p_dc').checked;
+  CURRENT.duck_binaural_on_peaks = document.getElementById('p_duck').checked;
+  CURRENT.binaural_morph = {
+    enabled: document.getElementById('bm_en').checked,
+    depth: Number(document.getElementById('bm_depth').value || 0.25),
+    ramp_blend: Number(document.getElementById('bm_blend').value || 0.25),
+    smooth_sec: Number(document.getElementById('bm_smooth').value || 120),
+    beat_min_hz: Number(document.getElementById('bm_bmin').value || 2.0),
+    beat_max_hz: Number(document.getElementById('bm_bmax').value || 18.0),
+    base_min_hz: Number(document.getElementById('bm_cmin').value || 120),
+    base_max_hz: Number(document.getElementById('bm_cmax').value || 240),
+    drift_max_hz: Number(document.getElementById('bm_dmax').value || 8.0),
+    seed_offset: Number(document.getElementById('bm_seed').value || 777)
+  };
+  const res = await fetch('/api/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,config:CURRENT})});
+  const msg = document.getElementById('save_msg');
+  if(res.ok){ msg.textContent='Gespeichert: '+name; await refresh(false); document.getElementById('prof').value=name; setTimeout(()=>msg.textContent='',2500); }
+}
+async function runJob(sync){
+  const profile = document.getElementById('prof').value;
+  const duration = Number(document.getElementById('dur').value || 180);
+  await fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile,duration,sync})});
+  refresh(false);
+}
+
+async function loadJobFile(){
+  const name = document.getElementById('jobfile').value;
+  const msg = document.getElementById('job_msg');
+  if(!name) return;
+  const res = await fetch('/api/job?name=' + encodeURIComponent(name));
+  if(!res.ok){ msg.textContent = 'Job nicht gefunden'; return; }
+  const job = await res.json();
+  if(job.duration_sec || job.duration){
+    document.getElementById('dur').value = Number(job.duration_sec ?? job.duration);
+  }
+  const profName = job.profile || job.profile_file || '';
+  const sel = document.getElementById('prof');
+  if(profName && [...sel.options].some(o => o.value === profName)){
+    sel.value = profName;
+    await loadProfile();
+  }
+  if(job.config && typeof job.config === 'object'){
+    CURRENT = job.config;
+    if(CURRENT.id !== undefined) document.getElementById('p_id').value = CURRENT.id ?? '';
+    if(CURRENT.title !== undefined) document.getElementById('p_title').value = CURRENT.title ?? '';
+    for(const [k,id] of [['seed','p_seed'],['sample_rate','p_sr'],['duration_sec','p_dur'],
+      ['base_hz','p_base_hz'],['drift_hz','p_drift_hz'],['drift_period_sec','p_drift_period'],['binaural_gain_db','p_bin_gain'],
+      ['target_lufs','p_lufs'],['true_peak_db','p_tp'],['fade_in_sec','p_fi'],['fade_out_sec','p_fo']]){
+      if(CURRENT[k] !== undefined) document.getElementById(id).value = CURRENT[k] ?? '';
+    }
+    document.getElementById('p_dc').checked = CURRENT.dc_block !== false;
+    document.getElementById('p_duck').checked = CURRENT.duck_binaural_on_peaks !== false;
+    renderAll();
+  }
+  msg.textContent = 'Geladen: ' + name + (job.sync ? ' (sync=true)' : '');
+  setTimeout(()=>msg.textContent='', 2500);
+}
+
+async function saveJobFile(){
+  const profName = document.getElementById('prof').value;
+  const dur = Number(document.getElementById('dur').value || 180);
+  const base = (profName || 'job').replace(/\.json$/i, '') + '_' + dur + 's.job.json';
+  const payload = { name: base, job: { profile: profName, duration_sec: dur, sync: true } };
+  const res = await fetch('/api/job', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const msg = document.getElementById('job_msg');
+  if(res.ok){
+    msg.textContent = 'Job gespeichert: ' + base;
+    await refresh(false);
+    document.getElementById('jobfile').value = base;
+    setTimeout(()=>msg.textContent='', 2500);
+  }
+}
+
+init();
+</script>
+"""
+
+
+def append_log(text: str):
+    with LOCK:
+        STATE["last_log"] = (STATE["last_log"] + text)[-65000:]
+
+
+def start_render(profile: str, duration: int, sync: bool):
+    WAVES.mkdir(parents=True, exist_ok=True)
+    with LOCK:
+        if STATE["running"]:
+            return
+        STATE["running"] = True
+        STATE["last_log"] = f"=== Starte {profile} ({duration}s, sync={sync}) ===\n"
+
+    def worker():
+        cfg = PROFILES / Path(profile).name
+        cmd = [str(BIN), "--config", str(cfg), "--out-dir", str(WAVES), "--duration-override", str(duration), "--flac"]
+        p = subprocess.Popen(cmd, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for line in p.stdout:
+            append_log(line)
+        rc = p.wait()
+        if rc == 0:
+            try:
+                data = json.loads(cfg.read_text(encoding="utf-8"))
+                rid = data.get("id", cfg.stem)
+                flac = WAVES / f"{rid}_master.flac"
+                mp3 = WAVES / f"{rid}_demo_60s.mp3"
+                manifest = WAVES / f"{rid}.manifest.json"
+                if flac.exists():
+                    append_log(f"\n[DEMO] Erzeuge 60s MP3: {mp3.name}\n")
+                    dm = subprocess.run(["ffmpeg","-y","-loglevel","error","-i",str(flac),"-t","60","-codec:a","libmp3lame","-b:a","192k",str(mp3)], capture_output=True, text=True)
+                    if dm.stderr: append_log(dm.stderr)
+                    rc = dm.returncode
+                if rc == 0 and sync:
+                    dst = os.environ.get("SYNAPS_BINAURAL_DST", "cyrano@10.1.1.202:/mnt/nfs/musik/1MIXES/binaural/")
+                    append_log(f"\n[SYNC] -> {dst}\n")
+                    targets = [str(x) for x in (flac, mp3, manifest) if x.exists()]
+                    rs = subprocess.run(["rsync", "-av", *targets, dst], capture_output=True, text=True)
+                    append_log((rs.stdout or "") + (rs.stderr or ""))
+                    rc = rs.returncode
+            except Exception as e:
+                append_log(f"\n[ERR] {e}\n")
+                rc = 1
+        append_log(f"\n=== Fertig (rc={rc}) ===\n")
+        with LOCK:
+            STATE["last_rc"] = rc
+            STATE["running"] = False
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _json(self, code: int, obj: dict):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code); self.send_header("Content-Type","application/json; charset=utf-8")
+        self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+
+    def do_GET(self):
+        parsed = urlparse(self.path); path = parsed.path; qs = parse_qs(parsed.query)
+        if path == "/":
+            body = HTML.encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8")
+            self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+        elif path == "/api/status":
+            profs = sorted(p.name for p in PROFILES.glob("*.json") if not p.name.endswith(".job.json"))
+            JOBS.mkdir(parents=True, exist_ok=True)
+            jobs = sorted({p.name for p in JOBS.glob("*.json")} | {p.name for p in PROFILES.glob("*.job.json")})
+            files = sorted(f"{p.name} ({p.stat().st_size//1024} KB)" for p in WAVES.glob("*") if p.is_file())
+            with LOCK:
+                payload = {**STATE, "log": STATE["last_log"], "profiles": profs, "jobs": jobs, "files": files}
+            self._json(200, payload)
+        elif path == "/api/modules":
+            self._json(200, {"modules": list_modules()})
+        elif path == "/api/profile":
+            name = Path(qs.get("name", [""])[0]).name; p = PROFILES / name
+            if not p.is_file(): self._json(404, {"error":"Profil nicht gefunden"}); return
+            try:
+                self._json(200, json.loads(p.read_text(encoding="utf-8")))
+            except Exception as e:
+                self._json(500, {"error": f"Profil defekt ({name}): {e}"}); return
+        elif path == "/api/job":
+            name = Path(qs.get("name", [""])[0]).name
+            p = JOBS / name
+            if not p.is_file(): p = PROFILES / name
+            if not p.is_file(): self._json(404, {"error":"Job-File nicht gefunden"}); return
+            try:
+                self._json(200, json.loads(p.read_text(encoding="utf-8")))
+            except Exception as e:
+                self._json(500, {"error": f"Job-File defekt ({name}): {e}"}); return
+        elif path == "/api/inspect":
+            self._json(200, inspect_so(qs.get("path", [""])[0]))
+        elif path == "/api/job":
+            name = Path(str(data.get("name",""))).name; job = data.get("job")
+            if not name.endswith(".json") or not isinstance(job, dict):
+                self._json(400, {"error":"Ungültiges Job-File"}); return
+            JOBS.mkdir(parents=True, exist_ok=True)
+            (JOBS / name).write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            self._json(200, {"saved": name})
+        else:
+            self.send_response(404); self.end_headers()
+
+    def do_POST(self):
+        path = urlparse(self.path).path; ln = int(self.headers.get("Content-Length", "0"))
+        data = json.loads(self.rfile.read(ln) or b"{}")
+        if path == "/api/render":
+            start_render(str(data.get("profile","")), int(data.get("duration",180)), bool(data.get("sync",False)))
+            self._json(202, {"queued": True})
+        elif path == "/api/profile":
+            name = Path(str(data.get("name",""))).name; cfg = data.get("config")
+            if not name.endswith(".json") or not isinstance(cfg, dict):
+                self._json(400, {"error":"Ungültiges Profil"}); return
+            PROFILES.mkdir(parents=True, exist_ok=True)
+            (PROFILES / name).write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            self._json(200, {"saved": name})
+        elif path == "/api/job":
+            name = Path(str(data.get("name", ""))).name
+            job = data.get("job")
+            if not name.endswith(".json") or not isinstance(job, dict):
+                self._json(400, {"error": "Ungültiges Job-File"}); return
+            JOBS.mkdir(parents=True, exist_ok=True)
+            (JOBS / name).write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            self._json(200, {"saved": name})
+        else:
+            self.send_response(404); self.end_headers()
+
+    def log_message(self, *args): pass
+
+
+if __name__ == "__main__":
+    host = os.environ.get("SYNAPS_BINAURAL_HOST", "0.0.0.0")
+    port = 8096
+    print(f"synaps-binaural webadmin on http://{host}:{port}")
+    ThreadingHTTPServer((host, port), Handler).serve_forever()

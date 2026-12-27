@@ -1,0 +1,124 @@
+{
+  "id": "bnr_theta_drift_42091",
+  "title": "Theta Drift · 42091",
+  "config": {
+    "job_version": 2,
+    "generated": "2026-12-26T08:41:53.961878+00:00",
+    "mood": "theta_drift",
+    "seed": 42091,
+    "render_id": "bnr_theta_drift_42091",
+    "title": "Theta Drift · 42091",
+    "passes": [
+      "timeline_duration",
+      "morph_curves",
+      "gain_budget",
+      "binaural_atmos_coupling",
+      "spatial_cadence",
+      "schema_guard"
+    ],
+    "sample_rate": 48000,
+    "duration_s": 2400,
+    "base_hz": 159.3,
+    "drift_hz": 5.54,
+    "drift_period": 129,
+    "bin_gain_db": -20.9,
+    "target_lufs": -16.0,
+    "true_peak": -1.0,
+    "fade_in": 19,
+    "fade_out": 29,
+    "dc_block": true,
+    "duck_binaural": true,
+    "binaural_morph": {
+      "enabled": true,
+      "depth": 0.37,
+      "ramp_blend": 0.55,
+      "smooth_s": 144,
+      "beat_min_hz": 4.57,
+      "beat_max_hz": 8.57,
+      "base_min_hz": 114.7,
+      "base_max_hz": 219.8,
+      "drift_max_hz": 7.48,
+      "seed_offset": 761,
+      "atmos_coupling": {
+        "low_band_factor": 0.317,
+        "duck_mode": "dynamic_carrier_duck",
+        "bin_trim_db": -0.4
+      }
+    },
+    "beat_ramp": [
+      {
+        "t_sec": 0,
+        "beat_hz": 5.92,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 417,
+        "beat_hz": 6.15,
+        "curve": "smoothstep"
+      },
+      {
+        "t_sec": 859,
+        "beat_hz": 7.45,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 1202,
+        "beat_hz": 7.37,
+        "curve": "smoothstep"
+      },
+      {
+        "t_sec": 1588,
+        "beat_hz": 6.86,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 2000,
+        "beat_hz": 5.71,
+        "curve": "smoothstep"
+      },
+      {
+        "t_sec": 2400,
+        "beat_hz": 5.94,
+        "curve": "cosine"
+      }
+    ],
+    "modules": [
+      {
+        "kind": "dsp",
+        "module": "biorhythm",
+        "gain_db": -15.0,
+        "mod_depth": 0.4,
+        "mod_rate": 0.0508,
+        "smooth_s": 91,
+        "seed_offset": 157,
+        "pan": -0.17
+      },
+      {
+        "kind": "dsp",
+        "module": "spektral_streuung",
+        "gain_db": -16.6,
+        "mod_depth": 0.299,
+        "mod_rate": 0.0264,
+        "smooth_s": 100,
+        "seed_offset": 592,
+        "pan": 0.39
+      },
+      {
+        "kind": "fx",
+        "module": "tape_dub_echo",
+        "wet": 0.38,
+        "smooth_s": 108
+      },
+      {
+        "kind": "dsp",
+        "module": "magnetband",
+        "gain_db": -11.9,
+        "mod_depth": 0.193,
+        "mod_rate": 0.0444,
+        "smooth_s": 114,
+        "seed_offset": 414,
+        "pan": 0.08
+      }
+    ]
+  }
+}

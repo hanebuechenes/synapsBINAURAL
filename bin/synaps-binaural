@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="/opt/synapsBINAURAL"
+BIN="$ROOT/build/synaps_binaural_render"
+WAVES="$ROOT/waves"
+PROFILES="$ROOT/profiles"
+DST_REMOTE="${SYNAPS_BINAURAL_DST:-cyrano@10.1.1.202:/mnt/nfs/musik/1MIXES/binaural/}"
+
+mkdir -p "$WAVES"
+cmd="${1:-help}"
+shift || true
+
+make_demo_mp3() {
+  local id="$1"
+  local flac="$WAVES/${id}_master.flac"
+  local mp3="$WAVES/${id}_demo_60s.mp3"
+  if [ -f "$flac" ]; then
+    ffmpeg -y -loglevel error -i "$flac" -t 60 -codec:a libmp3lame -b:a 192k "$mp3"
+    echo "[DEMO] $mp3"
+  fi
+}
+
+case "$cmd" in
+  list)
+    ls -1 "$PROFILES"/*.json 2>/dev/null | xargs -n1 basename
+    ;;
+  test)
+    name="${1:?Profilname oder JSON-Pfad angeben}"
+    dur="${2:-180}"
+    cfg="$PROFILES/$name"
+    [ -f "$cfg" ] || cfg="$name"
+    "$BIN" --config "$cfg" --out-dir "$WAVES" --duration-override "$dur" --flac
+    id="$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$cfg" | head -n1)"
+    [ -n "$id" ] && make_demo_mp3 "$id"
+    ;;
+  pack)
+    dur="${1:-1800}"
+    for cfg in "$PROFILES"/*.json; do
+      [ -e "$cfg" ] || continue
+      "$BIN" --config "$cfg" --out-dir "$WAVES" --duration-override "$dur" --flac
+      id="$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$cfg" | head -n1)"
+      [ -n "$id" ] && make_demo_mp3 "$id"
+      rsync -av "$WAVES/${id}_master.flac" "$WAVES/${id}_demo_60s.mp3" "$WAVES/${id}.manifest.json" "$DST_REMOTE"
+    done
+    ;;
+  sync)
+    id="${1:?Render-ID angeben}"
+    make_demo_mp3 "$id"
+    rsync -av "$WAVES/${id}_master.flac" "$WAVES/${id}_demo_60s.mp3" "$WAVES/${id}.manifest.json" "$DST_REMOTE"
+    ;;
+  inspect)
+    so="${1:?Pfad zur .so angeben}"
+    python3 - <<'PY' "$so"
+import ctypes, sys
+lib = ctypes.CDLL(sys.argv[1])
+class ParamInfo(ctypes.Structure):
+    _fields_ = [("index",ctypes.c_uint32),("id",ctypes.c_char*64),("name",ctypes.c_char*64),
+                ("unit",ctypes.c_char*16),("group",ctypes.c_char*64),("min_val",ctypes.c_float),
+                ("max_val",ctypes.c_float),("default_val",ctypes.c_float),("step_val",ctypes.c_float),
+                ("curve",ctypes.c_uint32),("flags",ctypes.c_uint32)]
+class Api(ctypes.Structure):
+    _fields_ = [("abi_major",ctypes.c_uint32),("abi_minor",ctypes.c_uint32),
+                ("create",ctypes.c_void_p),("destroy",ctypes.c_void_p),("reset",ctypes.c_void_p),
+                ("set_sample_rate",ctypes.c_void_p),("get_io_spec",ctypes.c_void_p),
+                ("get_param_count",ctypes.c_void_p),("get_param_info",ctypes.c_void_p),
+                ("set_param",ctypes.c_void_p),("get_param",ctypes.c_void_p),("process",ctypes.c_void_p)]
+lib.synaps_dsp_get_api.restype = ctypes.POINTER(Api)
+api = lib.synaps_dsp_get_api().contents
+inst = ctypes.c_void_p()
+ctypes.CFUNCTYPE(ctypes.c_int,ctypes.c_double,ctypes.c_uint32,ctypes.POINTER(ctypes.c_void_p))(api.create)(48000.0,1024,ctypes.byref(inst))
+cnt = ctypes.CFUNCTYPE(ctypes.c_uint32,ctypes.c_void_p)(api.get_param_count)(inst)
+info = ctypes.CFUNCTYPE(ctypes.c_int,ctypes.c_void_p,ctypes.c_uint32,ctypes.POINTER(ParamInfo))(api.get_param_info)
+for i in range(cnt):
+    p = ParamInfo()
+    if info(inst,i,ctypes.byref(p)) == 0:
+        print(f"[{i}] {p.id.decode(errors='ignore')} ({p.min_val}..{p.max_val}, def={p.default_val})")
+ctypes.CFUNCTYPE(None,ctypes.c_void_p)(api.destroy)(inst)
+PY
+    ;;
+  *)
+    echo "Usage: synaps-binaural {list|test <profile.json> [sec]|pack [sec]|sync <id>|inspect <module.so>}"
+    ;;
+esac

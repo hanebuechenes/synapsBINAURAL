@@ -1,0 +1,12 @@
+build/
+waves/
+out/
+releases/
+profiles/_job_*.json
+*.flac
+*.wav
+*.mp3
+__pycache__/
+*.pyc
+*.bak
+*.bak_*

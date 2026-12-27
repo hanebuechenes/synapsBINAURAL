@@ -1,0 +1,119 @@
+{
+  "id": "bnr_biorhythm_01",
+  "title": "Axon - Biorhythm Modulated",
+  "seed": 42091,
+  "duration_sec": 3600,
+  "sample_rate": 48000,
+  "base_hz": 172,
+  "drift_hz": 5,
+  "drift_period_sec": 240,
+  "dc_block": true,
+  "binaural_gain_db": -20,
+  "target_lufs": -16,
+  "true_peak_db": -1,
+  "fade_in_sec": 12,
+  "fade_out_sec": 18,
+  "duck_binaural_on_peaks": true,
+  "register_render": false,
+  "beat_ramp": [
+    {
+      "t_sec": 0,
+      "beat_hz": 12,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 600,
+      "beat_hz": 8.5,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 1800,
+      "beat_hz": 5,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 2400,
+      "beat_hz": 7,
+      "curve": "cosine"
+    }
+  ],
+  "atmosphere": {
+    "sources": [
+      {
+        "type": "synaps_dsp",
+        "path": "/opt/synapsDSP/modules/biorhythm.synapsdsp/bin/linux_x86_64/libbiorhythm.so",
+        "gain_db": -11,
+        "pan": 0,
+        "mod_depth": 0.35,
+        "mod_rate_hz": 0.035,
+        "param_overrides": {},
+        "fx_chain": [],
+        "smart_morph": true
+      },
+      {
+        "type": "synaps_dsp",
+        "path": "/opt/synapsDSP/modules/spektral_streuung.synapsdsp/bin/linux_x86_64/libspektral_streuung.so",
+        "gain_db": -14,
+        "pan": 0,
+        "mod_depth": 0.35,
+        "mod_rate_hz": 0.035,
+        "smart_morph": true,
+        "morph_smooth_sec": 45,
+        "morph_seed_offset": 0,
+        "param_overrides": {},
+        "fx_chain": [
+          {
+            "path": "/opt/synapsDSP/modules/tape_dub_echo.synapsdsp/bin/linux_x86_64/libtape_dub_echo_mod.so",
+            "wet": 0.65,
+            "mod_depth": 0.3,
+            "mod_rate_hz": 0.03,
+            "smart_morph": true,
+            "morph_smooth_sec": 50,
+            "morph_seed_offset": 0,
+            "param_overrides": {}
+          }
+        ]
+      },
+      {
+        "type": "synaps_dsp",
+        "path": "/opt/synapsDSP/modules/magnetband.synapsdsp/bin/linux_x86_64/libmagnetband.so",
+        "gain_db": -18,
+        "pan": 0,
+        "mod_depth": 0.35,
+        "mod_rate_hz": 0.035,
+        "smart_morph": true,
+        "morph_smooth_sec": 45,
+        "morph_seed_offset": 0,
+        "param_overrides": {},
+        "fx_chain": []
+      }
+    ]
+  },
+  "master_fx": [
+    {
+      "path": "/opt/synapsDSP/modules/chain_saturator.synapsdsp/bin/linux_x86_64/libchain_saturator.so",
+      "wet": 0.35,
+      "mod_depth": 0.25,
+      "mod_rate_hz": 0.025,
+      "smart_morph": true,
+      "morph_smooth_sec": 60,
+      "morph_seed_offset": 0,
+      "param_overrides": {}
+    }
+  ],
+  "binaural_morph": {
+    "enabled": false,
+    "depth": 0.25,
+    "ramp_blend": 0.25,
+    "smooth_sec": 120,
+    "beat_min_hz": 2,
+    "beat_max_hz": 18,
+    "base_min_hz": 120,
+    "base_max_hz": 240,
+    "drift_max_hz": 8,
+    "seed_offset": 777
+  },
+  "profile": "biorhythm_focus.json",
+  "duration_s": 3600,
+  "sync": true
+}

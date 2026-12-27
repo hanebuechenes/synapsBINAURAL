@@ -1,0 +1,59 @@
+{
+  "id": "bnr_dual_fx_01",
+  "title": "Axon - Dual FX Master Chain",
+  "seed": 42505,
+  "duration_sec": 1800,
+  "sample_rate": 48000,
+  "base_hz": 168.0,
+  "drift_hz": 4.5,
+  "drift_period_sec": 240.0,
+  "dc_block": true,
+  "binaural_gain_db": -20.5,
+  "target_lufs": -16.0,
+  "true_peak_db": -1.0,
+  "fade_in_sec": 12.0,
+  "fade_out_sec": 18.0,
+  "duck_binaural_on_peaks": true,
+  "register_render": false,
+  "beat_ramp": [
+    { "t_sec": 0,    "beat_hz": 11.0, "curve": "cosine" },
+    { "t_sec": 900,  "beat_hz": 7.5,  "curve": "cosine" },
+    { "t_sec": 1800, "beat_hz": 4.8,  "curve": "cosine" }
+  ],
+  "atmosphere": {
+    "sources": [
+      {
+        "type": "synaps_dsp",
+        "path": "/opt/synapsDSP/modules/biorhythm.synapsdsp/bin/linux_x86_64/libbiorhythm.so",
+        "gain_db": -11.0,
+        "pan": 0.0,
+        "mod_depth": 0.35,
+        "mod_rate_hz": 0.03,
+        "smart_morph": true,
+        "morph_smooth_sec": 50.0,
+        "morph_seed_offset": 11,
+        "fx_chain": []
+      }
+    ]
+  },
+  "master_fx": [
+    {
+      "path": "/opt/synapsDSP/modules/chain_filter.synapsdsp/bin/linux_x86_64/libchain_filter.so",
+      "wet": 0.45,
+      "mod_depth": 0.25,
+      "mod_rate_hz": 0.02,
+      "smart_morph": true,
+      "morph_smooth_sec": 60.0,
+      "morph_seed_offset": 101
+    },
+    {
+      "path": "/opt/synapsDSP/modules/cloud_reverb.synapsdsp/bin/linux_x86_64/libcloud_reverb_mod.so",
+      "wet": 0.32,
+      "mod_depth": 0.20,
+      "mod_rate_hz": 0.015,
+      "smart_morph": true,
+      "morph_smooth_sec": 75.0,
+      "morph_seed_offset": 202
+    }
+  ]
+}

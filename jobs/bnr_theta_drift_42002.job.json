@@ -1,0 +1,119 @@
+{
+  "id": "bnr_theta_drift_42002",
+  "title": "Theta Drift – Morphing Binaural Field (Seed 42002)",
+  "config": {
+    "job_version": 1,
+    "generated": true,
+    "mood": "theta_drift",
+    "seed": 42002,
+    "render_id": "bnr_theta_drift_42002",
+    "title": "Theta Drift – Morphing Binaural Field (Seed 42002)",
+    "sample_rate": 48000,
+    "duration_s": 3600,
+    "base_hz": 160.49,
+    "drift_hz": 3.8,
+    "drift_period_s": 260,
+    "bin_gain_db": -21.9,
+    "target_lufs": -16.0,
+    "true_peak_db": -1.0,
+    "fade_in_s": 18,
+    "fade_out_s": 29,
+    "dc_block": true,
+    "duck_binaural": true,
+    "morph": {
+      "enabled": true,
+      "depth": 0.24,
+      "ramp_blend": 0.25,
+      "smooth_s": 130,
+      "beat_min_hz": 3.5,
+      "beat_max_hz": 11.5,
+      "base_min_hz": 120.0,
+      "base_max_hz": 220.0,
+      "drift_max_hz": 6.08,
+      "seed_offset": 777
+    },
+    "beat_ramp": [
+      {
+        "t_sec": 0.0,
+        "beat_hz": 10.46,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 720.0,
+        "beat_hz": 5.84,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 2340.0,
+        "beat_hz": 4.8,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 3312.0,
+        "beat_hz": 5.46,
+        "curve": "cosine"
+      }
+    ],
+    "modules": [
+      {
+        "kind": "synaps_dsp",
+        "name": "biorhythm",
+        "gain_db": -11.7,
+        "pan": 0.0,
+        "smart_morph": true,
+        "mod_depth": 0.319,
+        "mod_rate": 0.0414,
+        "smooth_s": 130,
+        "seed_offset": 0,
+        "seed": 49921,
+        "fx_inserts": []
+      },
+      {
+        "kind": "synaps_dsp",
+        "name": "spektral_streuung",
+        "gain_db": -15.2,
+        "pan": 0.0,
+        "smart_morph": true,
+        "mod_depth": 0.373,
+        "mod_rate": 0.0425,
+        "smooth_s": 130,
+        "seed_offset": 137,
+        "seed": 57840,
+        "fx_inserts": []
+      },
+      {
+        "kind": "synaps_dsp",
+        "name": "magnetband",
+        "gain_db": -16.8,
+        "pan": 0.0,
+        "smart_morph": true,
+        "mod_depth": 0.357,
+        "mod_rate": 0.04,
+        "smooth_s": 130,
+        "seed_offset": 274,
+        "seed": 65759,
+        "fx_inserts": []
+      }
+    ],
+    "master_fx": [
+      {
+        "name": "tape_dub_echo",
+        "morph": true,
+        "wet": 0.41,
+        "mod_depth": 0.206,
+        "mod_rate": 0.028,
+        "smooth_s": 130,
+        "seed_offset": 500
+      },
+      {
+        "name": "chain_saturator",
+        "morph": true,
+        "wet": 0.27,
+        "mod_depth": 0.204,
+        "mod_rate": 0.0208,
+        "smooth_s": 130,
+        "seed_offset": 597
+      }
+    ]
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "id": "bnr_tiefenstrom_60m_master_01",
+  "title": "Tiefenstrom - 60m Optimal Binaural Morph",
+  "seed": 60901,
+  "duration_sec": 3600,
+  "sample_rate": 48000,
+  "base_hz": 168.0,
+  "drift_hz": 4.2,
+  "drift_period_sec": 360.0,
+  "dc_block": true,
+  "binaural_gain_db": -20.8,
+  "target_lufs": -16.0,
+  "true_peak_db": -1.0,
+  "fade_in_sec": 24.0,
+  "fade_out_sec": 36.0,
+  "duck_binaural_on_peaks": true,
+  "register_render": false,
+  "binaural_morph": {
+    "enabled": true,
+    "depth": 0.24,
+    "ramp_blend": 0.22,
+    "smooth_sec": 180.0,
+    "beat_min_hz": 3.2,
+    "beat_max_hz": 12.5,
+    "base_min_hz": 136.0,
+    "base_max_hz": 212.0,
+    "drift_max_hz": 6.5,
+    "seed_offset": 777
+  },
+  "beat_ramp": [
+    { "t_sec": 0,    "beat_hz": 11.2, "curve": "cosine" },
+    { "t_sec": 900,  "beat_hz": 8.4,  "curve": "cosine" },
+    { "t_sec": 2100, "beat_hz": 6.0,  "curve": "cosine" },
+    { "t_sec": 3000, "beat_hz": 4.5,  "curve": "cosine" },
+    { "t_sec": 3600, "beat_hz": 3.8,  "curve": "cosine" }
+  ],
+  "atmosphere": {
+    "sources": [
+      {
+        "type": "synaps_dsp",
+        "path": "/opt/synapsDSP/modules/spacedrone.synapsdsp/bin/linux_x86_64/libspacedrone.so",
+        "gain_db": -12.5,
+        "pan": -0.24,
+        "mod_depth": 0.26,
+        "mod_rate_hz": 0.012,
+        "smart_morph": true,
+        "morph_smooth_sec": 110.0,
+        "morph_seed_offset": 101,
+        "param_overrides": {},
+        "fx_chain": [
+          {
+            "path": "/opt/synapsDSP/modules/chain_filter.synapsdsp/bin/linux_x86_64/libchain_filter.so",
+            "wet": 0.30,
+            "mod_depth": 0.16,
+            "mod_rate_hz": 0.009,
+            "smart_morph": true,
+            "morph_smooth_sec": 140.0,
+            "morph_seed_offset": 102,
+            "param_overrides": {}
+          }
+        ]
+      },
+      {
+        "type": "synaps_dsp",
+        "path": "/opt/synapsDSP/modules/dark_pad_drone.synapsdsp/bin/linux_x86_64/libdark_pad_drone.so",
+        "gain_db": -14.2,
+        "pan": 0.24,
+        "mod_depth": 0.30,
+        "mod_rate_hz": 0.015,
+        "smart_morph": true,
+        "morph_smooth_sec": 95.0,
+        "morph_seed_offset": 201,
+        "param_overrides": {},
+        "fx_chain": [
+          {
+            "path": "/opt/synapsDSP/modules/chain_chorus.synapsdsp/bin/linux_x86_64/libchain_chorus.so",
+            "wet": 0.18,
+            "mod_depth": 0.12,
+            "mod_rate_hz": 0.013,
+            "smart_morph": true,
+            "morph_smooth_sec": 150.0,
+            "morph_seed_offset": 202,
+            "param_overrides": {}
+          }
+        ]
+      },
+      {
+        "type": "synaps_dsp",
+        "path": "/opt/synapsDSP/modules/biorhythm.synapsdsp/bin/linux_x86_64/libbiorhythm.so",
+        "gain_db": -17.0,
+        "pan": 0.0,
+        "mod_depth": 0.22,
+        "mod_rate_hz": 0.019,
+        "smart_morph": true,
+        "morph_smooth_sec": 85.0,
+        "morph_seed_offset": 301,
+        "param_overrides": {},
+        "fx_chain": []
+      }
+    ]
+  },
+  "master_fx": [
+    {
+      "path": "/opt/synapsDSP/modules/chain_delay.synapsdsp/bin/linux_x86_64/libchain_delay.so",
+      "wet": 0.11,
+      "mod_depth": 0.10,
+      "mod_rate_hz": 0.008,
+      "smart_morph": true,
+      "morph_smooth_sec": 180.0,
+      "morph_seed_offset": 901,
+      "param_overrides": {}
+    },
+    {
+      "path": "/opt/synapsDSP/modules/cloud_reverb.synapsdsp/bin/linux_x86_64/libcloud_reverb_mod.so",
+      "wet": 0.20,
+      "mod_depth": 0.14,
+      "mod_rate_hz": 0.009,
+      "smart_morph": true,
+      "morph_smooth_sec": 210.0,
+      "morph_seed_offset": 902,
+      "param_overrides": {}
+    }
+  ]
+}

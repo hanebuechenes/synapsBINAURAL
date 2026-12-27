@@ -1,0 +1,93 @@
+{
+  "job_version": 1,
+  "generated": true,
+  "mood": "focus",
+  "seed": 2,
+  "render_id": "bnr_focus_flow_2",
+  "title": "Focus Flow – Coherent Alpha/Beta Lattice (Seed 2)",
+  "sample_rate": 48000,
+  "duration_s": 3600,
+  "base_hz": 215.71,
+  "drift_hz": 5.0,
+  "drift_period_s": 260,
+  "bin_gain_db": -21.0,
+  "target_lufs": -16.0,
+  "true_peak_db": -1.0,
+  "fade_in_s": 18,
+  "fade_out_s": 29,
+  "dc_block": true,
+  "duck_binaural": true,
+  "morph": {
+    "enabled": true,
+    "depth": 0.26,
+    "ramp_blend": 0.25,
+    "smooth_s": 130,
+    "beat_min_hz": 7.5,
+    "beat_max_hz": 18.0,
+    "base_min_hz": 140.0,
+    "base_max_hz": 240.0,
+    "drift_max_hz": 8.0,
+    "seed_offset": 777
+  },
+  "beat_ramp": [
+    {
+      "t_sec": 0.0,
+      "beat_hz": 10.29,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 540.0,
+      "beat_hz": 14.88,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 2520.0,
+      "beat_hz": 11.63,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 3420.0,
+      "beat_hz": 7.71,
+      "curve": "cosine"
+    }
+  ],
+  "modules": [
+    {
+      "kind": "synaps_dsp",
+      "name": "biorhythm",
+      "gain_db": -10.7,
+      "pan": 0.0,
+      "smart_morph": true,
+      "mod_depth": 0.272,
+      "mod_rate": 0.0346,
+      "smooth_s": 130,
+      "seed_offset": 0,
+      "seed": 7921,
+      "fx_inserts": []
+    },
+    {
+      "kind": "synaps_dsp",
+      "name": "spektral_streuung",
+      "gain_db": -14.7,
+      "pan": 0.0,
+      "smart_morph": true,
+      "mod_depth": 0.304,
+      "mod_rate": 0.0302,
+      "smooth_s": 130,
+      "seed_offset": 137,
+      "seed": 15840,
+      "fx_inserts": []
+    }
+  ],
+  "master_fx": [
+    {
+      "name": "chain_saturator",
+      "morph": true,
+      "wet": 0.31,
+      "mod_depth": 0.306,
+      "mod_rate": 0.0303,
+      "smooth_s": 130,
+      "seed_offset": 500
+    }
+  ]
+}

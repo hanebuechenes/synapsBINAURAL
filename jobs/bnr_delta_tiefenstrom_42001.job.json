@@ -1,0 +1,115 @@
+{
+  "job_version": 1,
+  "generated": true,
+  "mood": "delta_tiefenstrom",
+  "seed": 42001,
+  "render_id": "bnr_delta_tiefenstrom_42001",
+  "title": "Delta Tiefenstrom – Rem-Drift & Drone (Seed 42001)",
+  "sample_rate": 48000,
+  "duration_s": 3600,
+  "base_hz": 142.9,
+  "drift_hz": 3.5,
+  "drift_period_s": 260,
+  "bin_gain_db": -21.9,
+  "target_lufs": -16.0,
+  "true_peak_db": -1.0,
+  "fade_in_s": 18,
+  "fade_out_s": 29,
+  "dc_block": true,
+  "duck_binaural": true,
+  "morph": {
+    "enabled": true,
+    "depth": 0.25,
+    "ramp_blend": 0.25,
+    "smooth_s": 130,
+    "beat_min_hz": 1.2,
+    "beat_max_hz": 9.0,
+    "base_min_hz": 96.0,
+    "base_max_hz": 190.0,
+    "drift_max_hz": 5.6,
+    "seed_offset": 777
+  },
+  "beat_ramp": [
+    {
+      "t_sec": 0.0,
+      "beat_hz": 8.38,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 648.0,
+      "beat_hz": 3.94,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 2340.0,
+      "beat_hz": 2.14,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 3240.0,
+      "beat_hz": 2.83,
+      "curve": "cosine"
+    }
+  ],
+  "modules": [
+    {
+      "kind": "synaps_dsp",
+      "name": "biorhythm",
+      "gain_db": -12.3,
+      "pan": 0.0,
+      "smart_morph": true,
+      "mod_depth": 0.368,
+      "mod_rate": 0.0185,
+      "smooth_s": 130,
+      "seed_offset": 0,
+      "seed": 49920,
+      "fx_inserts": []
+    },
+    {
+      "kind": "synaps_dsp",
+      "name": "spektral_streuung",
+      "gain_db": -15.4,
+      "pan": 0.0,
+      "smart_morph": true,
+      "mod_depth": 0.255,
+      "mod_rate": 0.0337,
+      "smooth_s": 130,
+      "seed_offset": 137,
+      "seed": 57839,
+      "fx_inserts": []
+    },
+    {
+      "kind": "synaps_dsp",
+      "name": "magnetband",
+      "gain_db": -18.0,
+      "pan": 0.0,
+      "smart_morph": true,
+      "mod_depth": 0.304,
+      "mod_rate": 0.0484,
+      "smooth_s": 130,
+      "seed_offset": 274,
+      "seed": 65758,
+      "fx_inserts": []
+    }
+  ],
+  "master_fx": [
+    {
+      "name": "tape_dub_echo",
+      "morph": true,
+      "wet": 0.46,
+      "mod_depth": 0.314,
+      "mod_rate": 0.03,
+      "smooth_s": 130,
+      "seed_offset": 500
+    },
+    {
+      "name": "chain_saturator",
+      "morph": true,
+      "wet": 0.28,
+      "mod_depth": 0.3,
+      "mod_rate": 0.0295,
+      "smooth_s": 130,
+      "seed_offset": 597
+    }
+  ]
+}

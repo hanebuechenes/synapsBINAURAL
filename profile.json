@@ -1,0 +1,27 @@
+{
+  "id": "bnr_focus_01",
+  "title": "Code Tunnel - Alpha Ramp",
+  "seed": 42091,
+  "duration_sec": 1800,
+  "sample_rate": 48000,
+  "base_hz": 185.0,
+  "drift_hz": 6.0,
+  "drift_period_sec": 240.0,
+  "dc_block": true,
+  "binaural_gain_db": -19.5,
+  "target_lufs": -16.0,
+  "true_peak_db": -1.0,
+  "fade_in_sec": 12.0,
+  "fade_out_sec": 18.0,
+  "duck_binaural_on_peaks": true,
+  "register_render": false,
+  "beat_ramp": [
+    { "t_sec": 0,    "beat_hz": 14.0, "curve": "cosine" },
+    { "t_sec": 420,  "beat_hz": 10.5, "curve": "cosine" },
+    { "t_sec": 1500, "beat_hz": 9.0,  "curve": "linear" },
+    { "t_sec": 1800, "beat_hz": 6.0,  "curve": "cosine" }
+  ],
+  "atmosphere": {
+    "sources": []
+  }
+}
