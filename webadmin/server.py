@@ -218,27 +218,49 @@ HTML = r"""<!doctype html>
 .mail-pkg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid #233247;border-radius:6px;background:#0d1420;font-size:12px}
 
 
-/* === FIX_OUTPUTS_UI_V3 === */
-.wave-group-header, .out-group-hdr, .group-hdr {
-  display: flex !important;
+/* === FIX_OUTPUTS_UI_V4 === */
+.wave-group-header, .out-group-hdr, .group-hdr,
+.wave-group, .out-group, .group-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
   align-items: center !important;
-  justify-content: space-between !important;
   gap: 8px !important;
-  min-width: 0 !important;
+  min-height: 28px !important;
+  padding: 5px 8px !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
 }
-.wave-group-header > :first-child, .out-group-hdr > :first-child {
+.wave-group-header > :first-child, .out-group-hdr > :first-child,
+.wave-group > :first-child, .out-group > :first-child,
+.group-row > :first-child {
   min-width: 0 !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
-  font-size: 11.5px !important;
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+  padding: 1px 0 !important;
+}
+.wave-group-header button, .wave-group-header a, .wave-group-header .badge,
+.out-group-hdr button, .out-group-hdr a, .out-group-hdr .badge,
+.wave-group button, .wave-group a, .wave-group .badge,
+.out-group button, .out-group a, .out-group .badge {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+  font-size: 10.5px !important;
+  line-height: 1.25 !important;
+  padding: 3px 7px !important;
+  overflow: visible !important;
 }
 .wave-file-row, .out-file-row, .file-row {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) auto !important;
   align-items: center !important;
   gap: 8px !important;
-  min-width: 0 !important;
+  min-height: 26px !important;
+  padding: 4px 8px !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
 }
 .wave-file-row .fname, .out-file-row .fname, .file-row .fname,
 .wave-file-row > :first-child, .out-file-row > :first-child {
@@ -246,20 +268,22 @@ HTML = r"""<!doctype html>
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
-  font-size: 11px !important;
+  font-size: 11.5px !important;
+  line-height: 1.4 !important;
 }
 .wave-file-row .actions, .out-file-row .actions, .file-row .actions,
 .wave-file-row > :last-child, .out-file-row > :last-child {
   display: flex !important;
   flex-wrap: nowrap !important;
-  gap: 4px !important;
+  gap: 5px !important;
   flex-shrink: 0 !important;
 }
 .wave-file-row button, .wave-file-row a,
 .out-file-row button, .out-file-row a,
 .file-row button, .file-row a {
-  font-size: 10px !important;
-  padding: 2px 6px !important;
+  font-size: 10.5px !important;
+  line-height: 1.25 !important;
+  padding: 3px 7px !important;
   white-space: nowrap !important;
 }
 
