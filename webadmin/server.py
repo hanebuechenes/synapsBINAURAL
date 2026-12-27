@@ -218,6 +218,49 @@ HTML = r"""<!doctype html>
 .mail-pkg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid #233247;border-radius:6px;background:#0d1420;font-size:12px}
 
 
+/* === FIX_OUT_GROUP_SYNC_V6 === */
+.out-group-hdr {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 8px 10px !important;
+  background: #131c2c !important;
+  border-bottom: 1px solid #212e42 !important;
+  min-width: 0 !important;
+}
+.out-group-hdr > div:first-child {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+.out-group-title, .out-group-sub {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+.out-group-hdr .out-actions {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+.out-group-hdr .out-actions button,
+.out-group-hdr .out-actions a {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  padding: 4px 10px !important;
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+}
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
