@@ -217,6 +217,52 @@ HTML = r"""<!doctype html>
 .out-tab.active{background:#18304d;border-color:#4478b8;color:#eef5ff}
 .mail-pkg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid #233247;border-radius:6px;background:#0d1420;font-size:12px}
 
+
+/* === FIX_OUTPUTS_UI_V3 === */
+.wave-group-header, .out-group-hdr, .group-hdr {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+.wave-group-header > :first-child, .out-group-hdr > :first-child {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  font-size: 11.5px !important;
+}
+.wave-file-row, .out-file-row, .file-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+.wave-file-row .fname, .out-file-row .fname, .file-row .fname,
+.wave-file-row > :first-child, .out-file-row > :first-child {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  font-size: 11px !important;
+}
+.wave-file-row .actions, .out-file-row .actions, .file-row .actions,
+.wave-file-row > :last-child, .out-file-row > :last-child {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+}
+.wave-file-row button, .wave-file-row a,
+.out-file-row button, .out-file-row a,
+.file-row button, .file-row a {
+  font-size: 10px !important;
+  padding: 2px 6px !important;
+  white-space: nowrap !important;
+}
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
