@@ -288,26 +288,38 @@ def _pool_modules_by_role() -> tuple[list[str], list[str]]:
     atmo_names: list[str] = []
     fx_names: list[str] = []
     try:
-        from synaps_contracts import list_module_contracts
-        contracts = list_module_contracts() or []
-        for c in contracts:
-            stem = Path(str(c.get("path") or c.get("file") or c.get("name") or "")).stem.lower()
-            stem = stem.removeprefix("lib").removesuffix("_mod").removesuffix("_dsp")
-            if not stem:
-                continue
-            if c.get("is_fx"):
-                if stem not in fx_names:
-                    fx_names.append(stem)
-            elif c.get("role") != "instrument":
-                if stem not in atmo_names:
-                    atmo_names.append(stem)
+        from synaps_contracts import get_contracts, split_contracts
+        contracts = get_contracts(force_refresh=False) or []
+        atmo_contracts, fx_contracts = split_contracts(contracts)
+        for bucket, target in ((atmo_contracts, atmo_names), (fx_contracts, fx_names)):
+            for c in bucket:
+                if not isinstance(c, dict):
+                    continue
+                role = str(c.get("fx_role") or c.get("role") or "").lower()
+                stem = Path(str(c.get("path") or c.get("file") or c.get("name") or c.get("id") or "")).stem.lower()
+                stem = stem.removeprefix("lib").removesuffix("_mod").removesuffix("_dsp")
+                if not stem:
+                    continue
+                if target is atmo_names:
+                    if bool(c.get("is_fx")) or role in ("chain_fx", "fx_synth") or stem.startswith("chain_") or "diffus" in stem or "cloud_reverb" in stem:
+                        continue
+                    if role == "instrument":
+                        continue
+                    if stem not in target:
+                        target.append(stem)
+                else:
+                    if role == "fx_synth" or "diffus" in stem:
+                        continue
+                    if stem not in target:
+                        target.append(stem)
     except Exception:
         pass
     if not atmo_names:
-        atmo_names = ["biorhythm", "solaris", "spacedrone", "cloud_reverb", "diffus_kammer", "aether"]
+        atmo_names = ["biorhythm", "solaris", "spacedrone", "aether", "spektral_streuung", "magnetband"]
     if not fx_names:
-        fx_names = ["cloud_reverb", "chain_delay", "diffus_kammer", "chain_filter", "chain_chorus"]
+        fx_names = ["cloud_reverb", "chain_delay", "chain_filter", "chain_chorus", "tape_dub_echo"]
     return atmo_names, fx_names
+
 
 def pass4_validate_and_assemble(
     mood: str = "theta_drift",
