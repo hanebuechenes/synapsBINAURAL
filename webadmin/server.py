@@ -209,6 +209,11 @@ HTML = r"""<!doctype html>
 .out-group-title{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;font-weight:700;color:#e7f0ff}
 .out-group-sub{font-size:11px;color:#8da0be}
 .out-group-files{padding:4px 8px;display:flex;flex-direction:column;gap:4px}
+.out-badge{font-size:10px;padding:2px 6px;border-radius:999px;border:1px solid #334155;font-weight:700;letter-spacing:.02em}
+.out-badge.ok{border-color:#2b7a5d;background:#12382b;color:#9cf5cf}
+.out-badge.unsync{border-color:#9a6700;background:#332200;color:#ffd27d}
+.out-actions button.warn{border-color:#9a6700;background:#332200;color:#ffd27d}
+.out-summary-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin:6px 0 8px;font-size:11px;color:#9fb0c8}
 .badge-zero{color:#ffbe6b;border:1px solid #7a5219;background:#291b08;border-radius:4px;padding:1px 5px;font-size:10px}
 
 
@@ -217,6 +222,34 @@ HTML = r"""<!doctype html>
 .out-tab.active{background:#18304d;border-color:#4478b8;color:#eef5ff}
 .mail-pkg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid #233247;border-radius:6px;background:#0d1420;font-size:12px}
 
+
+
+/* --- synapsMASTER polish --- */
+*,*::before,*::after{box-sizing:border-box}
+body{font-size:12px;line-height:1.34;letter-spacing:.005em}
+.card,.panel,.box{border-radius:8px;padding:10px 12px;min-width:0}
+.card input,.card select,.panel input,.panel select{min-width:0;max-width:100%;height:26px;padding:3px 7px;font-size:11.5px}
+h1,h2,h3{font-size:12px;letter-spacing:.04em;text-transform:uppercase;font-weight:700;margin:0 0 8px}
+button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-weight:600;white-space:nowrap}
+.out-summary-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px;padding:4px 8px;border-radius:6px;background:#0a0f18;border:1px solid #1e2a3d;font-size:11px;color:#cbd5e1}
+.out-group{border:1px solid #1d293b;border-radius:6px;background:#0a0f17;margin-bottom:5px;overflow:hidden}
+.out-group-hdr{padding:5px 8px;gap:6px;background:#0f1622;border-bottom:1px solid #192435}
+.out-group-title{font-size:11px;font-weight:600}
+.out-group-sub{font-size:10px;color:#8fa3c0}
+.out-group-files{padding:2px 6px;gap:2px}
+.mod-card,.dsp-card{border-radius:8px;padding:8px 10px;margin-bottom:8px}
+
+
+/* --- synapsBINAURAL files block fix --- */
+.out-group-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:#101826;border-bottom:1px solid #1d2a3d;min-width:0}
+.out-group-hdr>div:first-child{flex:1 1 auto;min-width:0}
+.out-group-title,.out-group-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.out-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto;flex-wrap:nowrap}
+.out-actions button,.out-actions a{flex:0 0 auto;white-space:nowrap}
+.out-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:5px;min-width:0}
+.out-row>div:first-child{flex:1 1 auto;min-width:0}
+.out-name,.out-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.out-summary-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px;padding:5px 8px;border-radius:6px;background:#0a0f18;border:1px solid #1e2a3d;font-size:11px;color:#dbe6f6}
 
 </style>
 
@@ -277,6 +310,10 @@ HTML = r"""<!doctype html>
   </div>
   <div class="card">
     <h3>Outputs (./waves)</h3>
+<div class="out-summary-bar" id="out_summary_bar">
+  <span id="out_counts">Lade…</span>
+  
+</div>
 <div class="out-toolbar">
   <input id="out_filter" placeholder="Filter…" onfocus="this.dataset.userTyped='1'" oninput="renderOutputs()">
   <select id="out_ext" onchange="renderOutputs()">
@@ -851,6 +888,18 @@ function renderOutputs(){
   if(sumEl){
     sumEl.textContent = `${rows.length} Dateien · ${fmtBytes(totalBytes)}${zeroCount ? ' · ' + zeroCount + '× 0-KB' : ''}${OUT_ZERO_ONLY ? ' [0-KB aktiv]' : ''}`;
   }
+  const countsEl = document.getElementById('out_counts');
+  const hasShop = Boolean(window.SHOP_CHECK_OK) && Array.isArray(window.SHOP_RELEASE_IDS) && window.SHOP_RELEASE_IDS.length > 0;
+  if(countsEl){
+    countsEl.textContent = hasShop
+      ? `${OUTPUT_ITEMS.length} Dateien · Shop-Sync aktiv`
+      : `${OUTPUT_ITEMS.length} Dateien · Shop-DB Auth offen`;
+  }
+  const bulkBtn = document.querySelector('#out_summary_bar button.warn');
+  if(bulkBtn){
+    bulkBtn.disabled = !hasShop;
+    bulkBtn.title = hasShop ? 'Nur Dateien löschen, die nicht im Shop sind' : 'Deaktiviert: PG-Auth für shop_release_ids nicht konfiguriert';
+  }
 
   const rowHtml = it => {
     const dt = it.mtime ? new Date(it.mtime * 1000).toLocaleString() : '';
@@ -898,12 +947,53 @@ function renderOutputs(){
           <div class="out-group-sub">${files.length} Dateien · ${fmtBytes(gBytes)} · ${dt}</div>
         </div>
         <div class="out-actions">
-          <button class="pub" type="button" onclick="publishReleaseId('${safeRid}')">Sync</button>
+          ${isReleaseIdInShop(rid)
+            ? '<span class="out-badge ok">Im Shop</span>'
+            : `<span class="out-badge unsync">Nicht im Shop</span><button class="del" type="button" onclick='deletePackageGroup(${JSON.stringify(rid)}, ${JSON.stringify(files.map(x=>x.name))})'>Paket löschen</button>`}
+
         </div>
       </div>
       <div class="out-group-files">${files.map(rowHtml).join('')}</div>
     </div>`;
   }).join('') || '<div class="out-meta">Keine Dateien.</div>';
+}
+
+function isReleaseIdInShop(rid){
+  const shopSet = new Set(Array.isArray(window.SHOP_RELEASE_IDS) ? window.SHOP_RELEASE_IDS.map(String) : []);
+  if(!shopSet.size || !rid) return false;
+  const norm = String(rid).replace(/_/g, '-').toLowerCase();
+  for(const s of shopSet){
+    const sl = String(s).toLowerCase();
+    if(sl === String(rid).toLowerCase() || sl === norm || sl.replace(/_/g, '-') === norm) return true;
+  }
+  return false;
+}
+
+async function deletePackageGroup(rid, names){
+  if(isReleaseIdInShop(rid)){
+    alert(`Paket "${rid}" ist im Shop gelistet und wird nicht gelöscht.`);
+    return;
+  }
+  const list = Array.isArray(names) ? names.filter(Boolean) : [];
+  if(!list.length) return;
+  if(!confirm(`Lokales Renderpaket "${rid}" (${list.length} Datei(en)) aus ./waves löschen?`)) return;
+  let r;
+  try {
+    r = await fetch('/api/outputs/delete_unsynced', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({names: list})
+    });
+  } catch (err) {
+    alert('Netzwerkfehler beim Löschen: ' + (err && err.message ? err.message : err));
+    return;
+  }
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok || j.ok === false){
+    alert('Paket-Löschen fehlgeschlagen: ' + (j.error || r.status));
+    return;
+  }
+  if(typeof refreshOutputs === 'function') await refreshOutputs();
 }
 
 async function publishReleaseId(rid){
@@ -943,6 +1033,8 @@ async function refreshOutputs(){
     if(!r.ok) return;
     const d = await r.json();
     OUTPUT_ITEMS = d.files || [];
+    window.SHOP_RELEASE_IDS = Array.isArray(d.shop_release_ids) ? d.shop_release_ids : [];
+    window.SHOP_CHECK_OK = Boolean(d.shop_check_ok);
     setPill('pill-pg', !!d.pg_ok, 'PG: ' + (d.pg_ok ? 'synaps_brain OK' : 'offline'));
     setPill('pill-tun', !!d.tunnel_ok, 'Tunnel :18787: ' + (d.tunnel_ok ? 'UP' : 'DOWN'));
     setPill('pill-mail', !!d.mail_ok, 'Mail Sync: ' + (d.mail_ok ? 'OK' : 'check'));
@@ -1632,11 +1724,51 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
         elif path == "/api/outputs":
             WAVES.mkdir(parents=True, exist_ok=True)
-            files = [{"name": p.name, "size_bytes": p.stat().st_size, "mtime": p.stat().st_mtime} for p in sorted(WAVES.iterdir()) if p.is_file()]
-            pg_ok = subprocess.run(["pg_isready", "-h", "127.0.0.1", "-p", "5432"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-            tun_ok = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", "root@159.69.192.3", "ss -tln 2>/dev/null | grep -q 18787"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-            mail_ok = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", "root@159.69.192.3", f"test -d {MAIL_RELEASE_DIR}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-            self._send_json(200, {"files": files, "pg_ok": pg_ok, "tunnel_ok": tun_ok, "mail_ok": mail_ok})
+            files = [
+                {"name": q.name, "size_bytes": q.stat().st_size, "mtime": q.stat().st_mtime}
+                for q in sorted(WAVES.iterdir())
+                if q.is_file()
+            ]
+            pg_ok = subprocess.run(
+                ["pg_isready", "-h", "127.0.0.1", "-p", "5432"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            ).returncode == 0
+            tun_ok = subprocess.run(
+                ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", "root@159.69.192.3", "ss -tln 2>/dev/null | grep -q 18787"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            ).returncode == 0
+            mail_ok = subprocess.run(
+                ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", "root@159.69.192.3", f"test -d {MAIL_RELEASE_DIR}"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            ).returncode == 0
+            shop_release_ids, shop_check_ok = [], False
+            if pg_ok:
+                sql = (
+                    "SELECT slug FROM products WHERE is_published IS TRUE "
+                    "UNION SELECT REPLACE(slug, '-', '_') FROM products WHERE is_published IS TRUE "
+                    "LIMIT 4000"
+                )
+                cmds = []
+                if os.environ.get("PGPASSWORD") or os.environ.get("DATABASE_URL"):
+                    cmds.append(["psql", "-h", os.environ.get("PGHOST", "127.0.0.1"), "-p", os.environ.get("PGPORT", "5432"), "-U", os.environ.get("PGUSER", "postgres"), "-d", os.environ.get("PGDATABASE", "synaps_brain"), "-t", "-A", "-c", sql])
+                cmds.append(["su", "-s", "/bin/sh", "postgres", "-c", f"psql -d synaps_brain -t -A -c \"{sql}\""])
+                for cmd in cmds:
+                    try:
+                        rr = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3)
+                        if rr.returncode == 0:
+                            shop_release_ids = sorted({x.strip() for x in rr.stdout.splitlines() if x.strip()})
+                            shop_check_ok = True
+                            break
+                    except Exception:
+                        continue
+            self._send_json(200, {
+                "files": files,
+                "pg_ok": pg_ok,
+                "tunnel_ok": tun_ok,
+                "mail_ok": mail_ok,
+                "shop_release_ids": shop_release_ids,
+                "shop_check_ok": shop_check_ok,
+            })
             return
         elif path == "/api/download":
             name = Path(qs.get("file", [""])[0]).name
@@ -1837,7 +1969,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "filename": fname, "job": job})
             return
         elif path == "/api/publish":
-            body = self._read_json()
+            body = getattr(self, "_cached_body", None) if isinstance(getattr(self, "_cached_body", None), dict) else self._read_json()
             rid = re.sub(r"[^A-Za-z0-9_-]", "", str(body.get("release_id") or ""))
             mode = str(body.get("mode") or "free")
             if mode not in ("free", "paid", "draft"): mode = "free"
@@ -1847,6 +1979,36 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(400, {"ok": False, "message": "Ungültige release_id oder publish_release.sh fehlt"}); return
             subprocess.Popen([str(PUBLISH_BIN), rid, mode, str(price_cents), title], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             self._send_json(200, {"ok": True, "message": f"Sync gestartet: {rid}"}); return
+        if path == "/api/outputs/delete_unsynced":
+            try:
+                cached = getattr(self, "_cached_body", None)
+                if isinstance(cached, dict):
+                    payload = cached
+                else:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length > 0 else b"{}"
+                    payload = json.loads(raw.decode("utf-8") or "{}")
+            except Exception as e:
+                return self._send_json(400, {"ok": False, "error": f"bad json: {e}"})
+            names = payload.get("names")
+            if not isinstance(names, list) or not names:
+                return self._send_json(400, {"ok": False, "error": "names list required"})
+            waves_root = WAVES.resolve()
+            deleted, skipped = [], []
+            for name in names:
+                if not isinstance(name, str) or not name or "/" in name or "\\" in name:
+                    skipped.append({"name": name, "reason": "invalid_name"})
+                    continue
+                target = (waves_root / name).resolve()
+                if waves_root not in target.parents or not target.is_file():
+                    skipped.append({"name": name, "reason": "outside_waves_or_missing"})
+                    continue
+                try:
+                    target.unlink()
+                    deleted.append(name)
+                except Exception as e:
+                    skipped.append({"name": name, "reason": str(e)})
+            return self._send_json(200, {"ok": True, "deleted": deleted, "skipped": skipped})
         if path == "/api/outputs/delete":
             body = self._read_json()
             name = Path(str(body.get("name") or "")).name
