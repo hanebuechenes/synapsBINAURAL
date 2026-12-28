@@ -1241,10 +1241,10 @@ window.__forceSyncJobModules = function(job){
   const j = job || window.__LAST_JOB || window.CURRENT;
   if(!j || typeof j !== 'object') return;
   const cfg = (j.config && typeof j.config === 'object') ? j.config : j;
-  const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(j.modules) ? j.modules : []);
-  if(!mods.length) return;
+  const atmo = (cfg.atmosphere && typeof cfg.atmosphere === 'object')
+    ? cfg.atmosphere
+    : ((j.atmosphere && typeof j.atmosphere === 'object') ? j.atmosphere : null);
 
-  const dspMods = mods.filter(m => m && (m.kind || 'dsp') !== 'fx');
   const pool = []
     .concat(Array.isArray(window.MODULES) ? window.MODULES : [])
     .concat(Array.isArray(window.FX_MODULES) ? window.FX_MODULES : []);
@@ -1257,58 +1257,61 @@ window.__forceSyncJobModules = function(job){
     .replace(/\.(so|synapsdsp|dll|dylib)$/i, '')
     .replace(/[^a-z0-9]+/g, '');
 
-  const selects = Array.from(document.querySelectorAll('select')).filter(sel => {
-    const opts = Array.from(sel.options || []);
-    return opts.some(o => o.textContent.includes('-- Modul --') || /\.so\b/i.test(o.value || '') || /\.so\b/i.test(o.textContent || ''));
-  });
+  const resolvePath = (cand) => {
+    if(!cand) return '';
+    if(String(cand).includes('/opt/synapsDSP/')) return String(cand);
+    const ck = norm(cand);
+    const hit = pool.find(m => m && [m.path, m.id, m.name, m.file].some(x => norm(x) === ck));
+    if(hit && hit.path) return hit.path;
+    return String(cand);
+  };
 
-  const dspSelects = selects.filter(sel => {
-    const wrap = sel.closest('.card, .source-card, .mod-card, .panel > div, div') || sel.parentElement;
-    const txt = (wrap && wrap.textContent) ? wrap.textContent : '';
-    return !txt.includes('Wet (0..1)') && !/\bFX\s+cloud_reverb\b/.test(txt);
-  });
+  // 1) CURRENT.atmosphere.sources[].path direkt aus source.path / source.module abgleichen
+  if(window.CURRENT && window.CURRENT.atmosphere && Array.isArray(window.CURRENT.atmosphere.sources)){
+    const srcList = (atmo && Array.isArray(atmo.sources)) ? atmo.sources : [];
+    window.CURRENT.atmosphere.sources.forEach((s, i) => {
+      if(!s || typeof s !== 'object') return;
+      const fromJob = srcList[i] || {};
+      const cand = s.path || fromJob.path || fromJob.module || fromJob.name || s.module || s.name || '';
+      const resolved = resolvePath(cand);
+      if(resolved && !s.path) s.path = resolved;
 
-  const list = dspSelects.length >= dspMods.length ? dspSelects : selects;
-
-  dspMods.forEach((m, i) => {
-    const sel = list[i];
-    if(!sel) return;
-    const cand = m.module || m.name || m.id || m.file || m.path || '';
-    if(!cand) return;
-
-    let applied = false;
-    if(typeof window.__ensureModInSelect === 'function'){
-      applied = Boolean(window.__ensureModInSelect(sel, cand));
-    }
-    if(!applied){
-      const ck = norm(cand);
-      const hitOpt = Array.from(sel.options || []).find(o => {
-        const ov = norm(o.value);
-        const ot = norm(o.textContent);
-        return (ck && (ov === ck || ot.includes(ck) || ck.includes(ov)));
-      });
-      if(hitOpt){
-        sel.value = hitOpt.value;
-        applied = true;
-      } else {
-        const meta = pool.find(x => x && [x.id, x.name, x.file, x.path].some(v => norm(v) === ck));
-        const val = meta ? (meta.id || meta.name || cand) : cand;
-        const label = meta ? `${meta.name || meta.id} (${meta.file || 'dsp'})` : `${cand}`;
-        let opt = Array.from(sel.options || []).find(o => o.value === val);
-        if(!opt){
-          opt = document.createElement('option');
-          opt.value = val;
-          opt.textContent = label;
-          sel.appendChild(opt);
-        }
-        sel.value = val;
-        applied = true;
+      if(Array.isArray(s.fx_chain)){
+        const jobFx = Array.isArray(fromJob.fx_chain) ? fromJob.fx_chain : [];
+        s.fx_chain.forEach((fx, fi) => {
+          if(!fx || typeof fx !== 'object') return;
+          const jfx = jobFx[fi] || {};
+          const fcand = fx.path || jfx.path || jfx.module || jfx.name || fx.module || '';
+          const fres = resolvePath(fcand);
+          if(fres && !fx.path) fx.path = fres;
+        });
       }
-    }
+    });
+  }
 
-    if(applied && sel.dataset.synapsSyncedVal !== sel.value){
-      sel.dataset.synapsSyncedVal = sel.value;
-      sel.dispatchEvent(new Event('change', {bubbles: true}));
+  // 2) Alle .modsel-Dropdowns in #sources_list mit dem jeweiligen option.value abgleichen
+  const modSels = Array.from(document.querySelectorAll('#sources_list select.modsel'));
+  modSels.forEach((sel, i) => {
+    const s = window.CURRENT?.atmosphere?.sources?.[i];
+    if(!s) return;
+    const cand = s.path || s.module || s.name || '';
+    if(!cand) return;
+    const resolved = resolvePath(cand);
+    const opts = Array.from(sel.options || []);
+    let hit = opts.find(o => o.value === resolved || o.value === cand);
+    if(!hit){
+      const ck = norm(cand);
+      hit = opts.find(o => norm(o.value) === ck || norm(o.textContent) === ck);
+    }
+    if(!hit && resolved){
+      hit = document.createElement('option');
+      hit.value = resolved;
+      hit.textContent = `${cand} (sync)`;
+      sel.appendChild(hit);
+    }
+    if(hit && sel.value !== hit.value){
+      sel.value = hit.value;
+      s.path = hit.value;
     }
   });
 };
