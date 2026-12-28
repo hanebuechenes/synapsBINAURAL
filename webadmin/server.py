@@ -1921,6 +1921,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(404); self.end_headers()
 
 
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def log_message(self, *args): pass
 
 
