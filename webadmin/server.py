@@ -1242,7 +1242,8 @@ window.applyJobToForm = function(job){
   const raw = job;
   if(typeof _origApplyJobToForm === 'function') _origApplyJobToForm(job);
   setTimeout(() => {
-    if(typeof window.__forceSyncJobModules = function(job){
+    
+window.__forceSyncJobModules = function(job){
   if(!job || typeof job !== 'object') return;
   const cfg = (job.config && typeof job.config === 'object') ? job.config : job;
   const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(job.modules) ? job.modules : []);
@@ -1261,7 +1262,6 @@ window.applyJobToForm = function(job){
     }
   });
 };
-
 window.__syncSynapsModuleSelects === 'function') window.__syncSynapsModuleSelects(job);
     const cfg = (job && typeof job.config === 'object') ? job.config : (job || {});
     const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(job && job.modules) ? job.modules : []);
