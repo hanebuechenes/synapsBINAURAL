@@ -1242,7 +1242,27 @@ window.applyJobToForm = function(job){
   const raw = job;
   if(typeof _origApplyJobToForm === 'function') _origApplyJobToForm(job);
   setTimeout(() => {
-    if(typeof window.__syncSynapsModuleSelects === 'function') window.__syncSynapsModuleSelects(job);
+    if(typeof window.__forceSyncJobModules = function(job){
+  if(!job || typeof job !== 'object') return;
+  const cfg = (job.config && typeof job.config === 'object') ? job.config : job;
+  const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(job.modules) ? job.modules : []);
+  if(!mods.length) return;
+  const cards = Array.from(document.querySelectorAll('.source-card, .mod-card, [data-mod-idx], .panel .card')).filter(el => el.querySelector('select'));
+  const targets = cards.length ? cards : Array.from(document.querySelectorAll('select')).map(s => s.parentElement).filter(Boolean);
+  mods.forEach((m, i) => {
+    const cand = (m && (m.module || m.name || m.id || m.file || m.path)) || '';
+    if(!cand) return;
+    const host = targets[i];
+    if(!host) return;
+    const sel = host.querySelector('select:nth-of-type(2)') || host.querySelector('select');
+    if(!sel) return;
+    if(typeof window.__ensureModInSelect === 'function' && window.__ensureModInSelect(sel, cand)){
+      sel.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+  });
+};
+
+window.__syncSynapsModuleSelects === 'function') window.__syncSynapsModuleSelects(job);
     const cfg = (job && typeof job.config === 'object') ? job.config : (job || {});
     const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(job && job.modules) ? job.modules : []);
     const sels = Array.from(document.querySelectorAll('select')).filter(s => Array.from(s.options || []).some(o => o.textContent.includes('-- Modul --') || o.value.endsWith('.so')));
