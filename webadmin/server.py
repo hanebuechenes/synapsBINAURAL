@@ -1276,8 +1276,9 @@ window.applyJobToForm = function(job){
   const raw = job;
   if(typeof _origApplyJobToForm === 'function') _origApplyJobToForm(job);
   setTimeout(() => {
-    
-}, 120); // __syncOnApply
+    if(typeof window.__syncSynapsModuleSelects === 'function') window.__syncSynapsModuleSelects(job);
+    if(typeof window.__forceSyncJobModules === 'function') window.__forceSyncJobModules(job);
+  }, 120); // __syncOnApply
   if(!job || typeof job !== 'object') return;
 
   const cfg = (job.config && typeof job.config === 'object') ? job.config : job;
