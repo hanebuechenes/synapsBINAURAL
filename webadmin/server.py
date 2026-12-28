@@ -1105,6 +1105,7 @@ window.stopAudioPlayer = function(){
 
 window.applyJobToForm = function(job){
   if(!job || typeof job !== 'object') return;
+  const raw = job;
   const setVal = (id, v) => {
     const el = document.getElementById(id);
     if(el !== null && el !== undefined && v !== undefined) el.value = String(v);
