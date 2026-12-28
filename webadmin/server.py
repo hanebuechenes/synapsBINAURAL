@@ -1186,6 +1186,7 @@ window.refreshJobsList = async function(selectName){
 
 const _origApplyJobToForm = window.applyJobToForm;
 window.applyJobToForm = function(job){
+  const raw = job;
   if(typeof _origApplyJobToForm === 'function') _origApplyJobToForm(job);
   setTimeout(() => { if(typeof window.__syncSynapsModuleSelects === 'function') window.__syncSynapsModuleSelects(job); }, 50); // __syncOnApply
   if(!job || typeof job !== 'object') return;
@@ -1275,8 +1276,8 @@ window.applyJobToForm = function(job){
   try{ if(typeof renderAll === 'function') renderAll(); }catch(e){ console.error('renderAll failed:', e); }
   try{ if(typeof renderModules === 'function') renderModules(); }catch(e){ console.error('renderModules failed:', e); }
   try{ if(typeof renderRamp === 'function') renderRamp(); }catch(e){ console.error('renderRamp failed:', e); }
-  window.__syncSynapsHeaderAndMorph(raw);
-  window.__syncSynapsModuleSelects(raw);
+  window.__syncSynapsHeaderAndMorph(job);
+  window.__syncSynapsModuleSelects(job);
 };
 
 
