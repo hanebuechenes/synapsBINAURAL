@@ -2127,12 +2127,3 @@ if __name__ == "__main__":
 
 
 
-<style id="synaps-out-row-unclip">
-.out-list,.out-group,.out-group-files,.out-row,.out-row>div,.out-actions{max-height:none !important;height:auto !important}
-.out-group{overflow:visible !important}
-.out-group-files{display:flex !important;flex-direction:column !important;gap:4px !important;padding:6px !important;overflow:visible !important}
-.out-row{display:grid !important;grid-template-columns:minmax(0,1fr) auto !important;align-items:center !important;gap:10px !important;padding:6px 8px !important;min-height:44px !important;overflow:visible !important;box-sizing:border-box !important}
-.out-row>div:first-child{min-width:0 !important;overflow:hidden !important}
-.out-row .out-actions{display:flex !important;align-items:center !important;justify-content:flex-end !important;gap:4px !important;flex-wrap:nowrap !important;overflow:visible !important}
-.out-row .out-actions button,.out-row .out-actions a{display:inline-flex !important;align-items:center !important;justify-content:center !important;min-height:24px !important;padding:3px 8px !important;line-height:1.2 !important;white-space:nowrap !important}
-</style>
