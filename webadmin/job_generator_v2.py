@@ -304,7 +304,7 @@ def _pool_modules_by_role() -> tuple[list[str], list[str]]:
     except Exception:
         pass
     if not atmo_names:
-        atmo_names = ["biorhythm", "granular_cloud", "dark_pad_drone", "solaris", "spacedrone", "boltzmann_wash"]
+        atmo_names = ["biorhythm", "solaris", "spacedrone", "cloud_reverb", "diffus_kammer", "aether"]
     if not fx_names:
         fx_names = ["cloud_reverb", "chain_delay", "diffus_kammer", "chain_filter", "chain_chorus"]
     return atmo_names, fx_names
