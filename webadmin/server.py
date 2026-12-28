@@ -2044,8 +2044,14 @@ class Handler(BaseHTTPRequestHandler):
                 atmo_mods = _filter_binaural_modules(base_list) if "_filter_binaural_modules" in globals() else base_list
                 fx_mods = []
 
+            for _m in atmo_mods:
+                if isinstance(_m, dict) and "fx_role" not in _m:
+                    _m["fx_role"] = "synth"
+            for _m in fx_mods:
+                if isinstance(_m, dict) and "fx_role" not in _m:
+                    _name = str(_m.get("name") or _m.get("id") or "")
+                    _m["fx_role"] = classify_fx_role(_name, True)
             payload = {
-                # fx_role wird unten pro Eintrag ergänzt
                 "modules": atmo_mods,
                 "fx_modules": fx_mods,
                 "all_count": all_count,
