@@ -1184,11 +1184,45 @@ window.refreshJobsList = async function(selectName){
   }catch(_){}
 };
 
+window.__normModKey = window.__normModKey || function(v){
+  return String(v || '')
+    .toLowerCase()
+    .replace(/^.*[/\\]/, '')
+    .replace(/^lib/, '')
+    .replace(/\.(so|synapsdsp|dll|dylib)$/i, '')
+    .replace(/[^a-z0-9]+/g, '');
+};
+window.__pickModOption = window.__pickModOption || function(sel, target){
+  if(!sel || !target) return false;
+  const opts = Array.from(sel.options || []);
+  const tRaw = String(target).trim();
+  const tKey = window.__normModKey(tRaw);
+  let hit = opts.find(o => o.value === tRaw || o.textContent.trim() === tRaw);
+  if(!hit && tKey) hit = opts.find(o => window.__normModKey(o.value) === tKey || window.__normModKey(o.textContent) === tKey);
+  if(!hit && tKey) hit = opts.find(o => {
+    const ok = window.__normModKey(o.value || o.textContent);
+    return ok && (ok.includes(tKey) || tKey.includes(ok));
+  });
+  if(hit){ sel.value = hit.value; return true; }
+  return false;
+};
+
 const _origApplyJobToForm = window.applyJobToForm;
 window.applyJobToForm = function(job){
   const raw = job;
   if(typeof _origApplyJobToForm === 'function') _origApplyJobToForm(job);
-  setTimeout(() => { if(typeof window.__syncSynapsModuleSelects === 'function') window.__syncSynapsModuleSelects(job); }, 50); // __syncOnApply
+  setTimeout(() => {
+    if(typeof window.__syncSynapsModuleSelects === 'function') window.__syncSynapsModuleSelects(job);
+    const cfg = (job && typeof job.config === 'object') ? job.config : (job || {});
+    const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(job && job.modules) ? job.modules : []);
+    const sels = Array.from(document.querySelectorAll('select')).filter(s => Array.from(s.options || []).some(o => o.textContent.includes('-- Modul --') || o.value.endsWith('.so')));
+    sels.forEach((sel, idx) => {
+      if(sel.value) return;
+      const m = mods[idx] || {};
+      const cand = m.module || m.name || m.path || m.file || '';
+      if(cand && typeof window.__pickModOption === 'function') window.__pickModOption(sel, cand);
+    });
+  }, 120); // __syncOnApply
   if(!job || typeof job !== 'object') return;
 
   const cfg = (job.config && typeof job.config === 'object') ? job.config : job;
