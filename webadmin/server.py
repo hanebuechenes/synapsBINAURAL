@@ -477,7 +477,8 @@ function morphCurveSvg(obj){
 
 function fxSlotHtml(fx, refExpr, keyTag){
   fx.param_overrides = fx.param_overrides || {};
-  const fxMods = (Array.isArray(window.FX_MODULES) && window.FX_MODULES.length) ? window.FX_MODULES : MODULES.filter(m => m.is_fx);
+  const _rawFx = (Array.isArray(window.FX_MODULES) && window.FX_MODULES.length) ? window.FX_MODULES : MODULES.filter(m => m.is_fx);
+  const fxMods = (typeof tag === 'string' && tag.startsWith('m:')) ? _rawFx.filter(m => (m.fx_role || 'chain_fx') === 'chain_fx') : _rawFx;
   const opts = fxMods.map(m => `<option value="${m.path}" ${fx.path===m.path?'selected':''}>${m.name} (${m.file})</option>`).join('');
   const insp = INSPECTED[fx.path];
   let pHtml = '';
