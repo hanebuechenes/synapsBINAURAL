@@ -1253,7 +1253,7 @@ window.__forceSyncJobModules = function(job){
   const targets = modSelects.filter(s => {
     const card = s.closest('.source-card, .mod-card, .card, [data-mod-idx], .panel > div');
     const txt = (card ? card.textContent : '') || '';
-    return !/FX/.test(s.parentElement?.textContent || '') && !txt.includes('FX cloud_reverb');
+    return !/\bFX\b/.test(s.parentElement?.textContent || '') && !txt.includes('FX cloud_reverb');
   });
 
   const list = targets.length ? targets : modSelects;
