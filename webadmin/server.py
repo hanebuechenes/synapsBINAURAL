@@ -617,6 +617,10 @@ async function inspectPath(path){
 }
 async function init(){
   const m = await (await fetch('/api/modules')).json();
+  if(m && typeof m === 'object'){
+    if(Array.isArray(m.modules)) window.MODULES = m.modules;
+    if(Array.isArray(m.fx_modules)) window.FX_MODULES = m.fx_modules;
+  }
   MODULES = m.modules || [];
   window.FX_MODULES = (Array.isArray(m.fx_modules) && m.fx_modules.length) ? m.fx_modules : MODULES.filter(x => x.is_fx);
   await refresh(true);
@@ -1192,6 +1196,32 @@ window.__normModKey = window.__normModKey || function(v){
     .replace(/\.(so|synapsdsp|dll|dylib)$/i, '')
     .replace(/[^a-z0-9]+/g, '');
 };
+window.__ensureModInSelect = function(sel, target){
+  if(!sel || !target) return false;
+  if(window.__pickModOption(sel, target)) return true;
+  const tKey = window.__normModKey(target);
+  const pool = []
+    .concat(Array.isArray(window.MODULES) ? window.MODULES : [])
+    .concat(Array.isArray(window.FX_MODULES) ? window.FX_MODULES : []);
+  const hit = pool.find(m => {
+    if(!m || typeof m !== 'object') return false;
+    const keys = [m.id, m.name, m.file, m.path].map(window.__normModKey).filter(Boolean);
+    return keys.includes(tKey);
+  });
+  if(hit){
+    const val = hit.id || hit.name || hit.file || target;
+    if(!Array.from(sel.options || []).some(o => o.value === val)){
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = `${hit.name || hit.id} (${hit.file || 'fx'})`;
+      sel.appendChild(opt);
+    }
+    sel.value = val;
+    return true;
+  }
+  return false;
+};
+
 window.__pickModOption = window.__pickModOption || function(sel, target){
   if(!sel || !target) return false;
   const opts = Array.from(sel.options || []);
