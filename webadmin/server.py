@@ -1245,9 +1245,9 @@ window.__forceSyncJobModules = function(job){
     ? cfg.atmosphere
     : ((j.atmosphere && typeof j.atmosphere === 'object') ? j.atmosphere : null);
 
-  const pool = []
-    .concat(Array.isArray(window.MODULES) ? window.MODULES : [])
-    .concat(Array.isArray(window.FX_MODULES) ? window.FX_MODULES : []);
+  const dspPool = Array.isArray(window.MODULES) ? window.MODULES : [];
+  const fxPool  = Array.isArray(window.FX_MODULES) ? window.FX_MODULES : [];
+  const allPool = dspPool.concat(fxPool);
 
   const norm = (v) => String(v || '')
     .toLowerCase()
@@ -1257,58 +1257,71 @@ window.__forceSyncJobModules = function(job){
     .replace(/\.(so|synapsdsp|dll|dylib)$/i, '')
     .replace(/[^a-z0-9]+/g, '');
 
-  const resolvePath = (cand) => {
-    if(!cand) return '';
-    if(String(cand).includes('/opt/synapsDSP/')) return String(cand);
+  // FX-/Chain-Module, die im DSP-Synth-Dropdown nicht als "(sync)"-Leiche landen sollen
+  const chainOnlyKeys = new Set([
+    'cloudreverb', 'chainreverb', 'chainfilter', 'chaindelay',
+    'chainphaser', 'chainchorus', 'chaincomp', 'chainduck',
+    'chainsaturator', 'chainbitcrusher', 'stereodelay', 'tapedubecho'
+  ]);
+
+  const findInPool = (pool, cand) => {
     const ck = norm(cand);
-    const hit = pool.find(m => m && [m.path, m.id, m.name, m.file].some(x => norm(x) === ck));
-    if(hit && hit.path) return hit.path;
-    return String(cand);
+    if(!ck) return null;
+    return pool.find(m => m && [m.path, m.id, m.name, m.file].some(x => norm(x) === ck)) || null;
   };
 
-  // 1) CURRENT.atmosphere.sources[].path direkt aus source.path / source.module abgleichen
+  // 1) Alte "(sync)"-Optionen aus #sources_list select.modsel aufräumen
+  const modSels = Array.from(document.querySelectorAll('#sources_list select.modsel'));
+  modSels.forEach(sel => {
+    Array.from(sel.options || []).forEach(opt => {
+      if(/\(sync\)\s*$/i.test(opt.textContent || '')) opt.remove();
+    });
+  });
+
+  // 2) Sources & FX-Chains sauber gegen dspPool / fxPool abgleichen
   if(window.CURRENT && window.CURRENT.atmosphere && Array.isArray(window.CURRENT.atmosphere.sources)){
     const srcList = (atmo && Array.isArray(atmo.sources)) ? atmo.sources : [];
     window.CURRENT.atmosphere.sources.forEach((s, i) => {
       if(!s || typeof s !== 'object') return;
       const fromJob = srcList[i] || {};
       const cand = s.path || fromJob.path || fromJob.module || fromJob.name || s.module || s.name || '';
-      const resolved = resolvePath(cand);
-      if(resolved && !s.path) s.path = resolved;
+      const ck = norm(cand);
+      const inFx = findInPool(fxPool, cand);
+      const inDsp = findInPool(dspPool, cand);
 
-      if(Array.isArray(s.fx_chain)){
-        const jobFx = Array.isArray(fromJob.fx_chain) ? fromJob.fx_chain : [];
-        s.fx_chain.forEach((fx, fi) => {
-          if(!fx || typeof fx !== 'object') return;
-          const jfx = jobFx[fi] || {};
-          const fcand = fx.path || jfx.path || jfx.module || jfx.name || fx.module || '';
-          const fres = resolvePath(fcand);
-          if(fres && !fx.path) fx.path = fres;
-        });
+      if(chainOnlyKeys.has(ck) && inFx && !inDsp){
+        // Chain-FX aus DSP-Source-Slot in fx_chain verschieben, statt als Synth zu führen
+        s.fx_chain = Array.isArray(s.fx_chain) ? s.fx_chain : [];
+        const already = s.fx_chain.some(x => norm(x && x.path) === norm(inFx.path));
+        if(!already){
+          s.fx_chain.unshift({
+            path: inFx.path,
+            wet: s.wet ?? 0.35,
+            mod_depth: s.mod_depth ?? 0.25,
+            mod_rate_hz: s.mod_rate_hz ?? 0.03,
+            smart_morph: true,
+            morph_smooth_sec: s.morph_smooth_sec ?? 50,
+            morph_seed_offset: 0,
+            param_overrides: {}
+          });
+        }
+        const fallbackDsp = dspPool.find(m => /biorhythm|solaris|spacedrone|aether/i.test(m.path || m.name || '')) || dspPool[0];
+        if(fallbackDsp) s.path = fallbackDsp.path;
+      } else if(inDsp){
+        s.path = inDsp.path;
+      } else if(inFx){
+        s.path = inFx.path;
       }
     });
   }
 
-  // 2) Alle .modsel-Dropdowns in #sources_list mit dem jeweiligen option.value abgleichen
-  const modSels = Array.from(document.querySelectorAll('#sources_list select.modsel'));
+  // 3) Nur existierende <option>-Werte in select.modsel setzen (kein blindes Anhängen)
   modSels.forEach((sel, i) => {
     const s = window.CURRENT?.atmosphere?.sources?.[i];
-    if(!s) return;
-    const cand = s.path || s.module || s.name || '';
-    if(!cand) return;
-    const resolved = resolvePath(cand);
+    if(!s || !s.path) return;
     const opts = Array.from(sel.options || []);
-    let hit = opts.find(o => o.value === resolved || o.value === cand);
-    if(!hit){
-      const ck = norm(cand);
-      hit = opts.find(o => norm(o.value) === ck || norm(o.textContent) === ck);
-    }
-    if(!hit && resolved){
-      hit = document.createElement('option');
-      hit.value = resolved;
-      hit.textContent = `${cand} (sync)`;
-      sel.appendChild(hit);
-    }
+    const targetNorm = norm(s.path);
+    const hit = opts.find(o => o.value === s.path) || opts.find(o => norm(o.value) === targetNorm);
     if(hit && sel.value !== hit.value){
       sel.value = hit.value;
       s.path = hit.value;
