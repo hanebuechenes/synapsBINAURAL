@@ -89,6 +89,15 @@ FX_EXCLUDE_TOKENS = (
     "peaks", "plaits", "braids", "tides", "siren", "chord", "stab"
 )
 
+
+FX_SYNTH_MODULES = {"diffus_kammer"}
+
+def classify_fx_role(mod_name: str, is_fx: bool) -> str:
+    low = (mod_name or "").lower()
+    if low in FX_SYNTH_MODULES or "diffus" in low:
+        return "fx_synth"
+    return "chain_fx" if is_fx else "synth"
+
 def is_fx_module(mod_name: str, io_info: dict) -> bool:
     low = mod_name.lower()
     if any(tok in low for tok in FX_EXCLUDE_TOKENS):
@@ -147,6 +156,7 @@ def list_modules() -> list:
             "file": so.name,
             "path": str(so),
             "is_fx": is_fx_module(mod_name, io_info),
+            "fx_role": classify_fx_role(mod_name, is_fx_module(mod_name, io_info)),
             "io": io_info,
         })
     return out

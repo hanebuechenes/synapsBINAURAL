@@ -330,7 +330,13 @@ def pass4_validate_and_assemble(
         atmo_pool, fx_pool = _pool_modules_by_role()
         count = 3 + (effective_seed % 3)  # 3..5 verschiedene Atmo-Module
         start = effective_seed % max(1, len(atmo_pool))
-        picked = [atmo_pool[(start + i * 7) % len(atmo_pool)] for i in range(min(count, len(atmo_pool)))]
+        picked = []
+        for i in range(len(atmo_pool)):
+            cand = atmo_pool[(start + i * 7) % len(atmo_pool)]
+            if cand not in picked:
+                picked.append(cand)
+            if len(picked) >= min(count, len(atmo_pool)):
+                break
         raw_mods_in = [{"kind": "dsp", "module": name} for name in picked]
         insert_fx = fx_pool[effective_seed % len(fx_pool)]
         raw_mods_in.insert(1 if len(raw_mods_in) > 1 else 0, {"kind": "fx", "module": insert_fx, "wet": 0.32})
@@ -369,7 +375,9 @@ def pass4_validate_and_assemble(
         "seed": effective_seed,
         "render_id": rid,
         "title": (title or f"{spec_key.replace('_', ' ').title()} · {effective_seed}").strip(),
-        "master_fx": [{"module": _pool_modules_by_role()[1][(effective_seed + 3) % len(_pool_modules_by_role()[1])], "wet": 0.25, "smart_morph": True, "morph_smooth_sec": 60}],
+        "master_fx": (lambda _fxp: [{"module": _fxp[(effective_seed + 3) % len(_fxp)], "wet": 0.25, "smart_morph": True, "morph_smooth_sec": 60}])(
+            [m for m in _pool_modules_by_role()[1] if "diffus" not in str(m).lower()] or _pool_modules_by_role()[1]
+        ),
         "passes": [
             "timeline_duration",
             "morph_curves",
