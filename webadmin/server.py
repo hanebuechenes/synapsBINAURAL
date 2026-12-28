@@ -1238,34 +1238,76 @@ window.__pickModOption = window.__pickModOption || function(sel, target){
 };
 
 window.__forceSyncJobModules = function(job){
-  if(!job || typeof job !== 'object') return;
-  const cfg = (job.config && typeof job.config === 'object') ? job.config : job;
-  const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(job.modules) ? job.modules : []);
+  const j = job || window.__LAST_JOB || window.CURRENT;
+  if(!j || typeof j !== 'object') return;
+  const cfg = (j.config && typeof j.config === 'object') ? j.config : j;
+  const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(j.modules) ? j.modules : []);
   if(!mods.length) return;
 
   const dspMods = mods.filter(m => m && (m.kind || 'dsp') !== 'fx');
-  const allSelects = Array.from(document.querySelectorAll('select'));
-  const modSelects = allSelects.filter(s =>
-    Array.from(s.options || []).some(o => o.textContent.includes('-- Modul --') || /\.so/i.test(o.value || ''))
-  );
+  const pool = []
+    .concat(Array.isArray(window.MODULES) ? window.MODULES : [])
+    .concat(Array.isArray(window.FX_MODULES) ? window.FX_MODULES : []);
 
-  // Nur die reinen DSP-Selects (nicht die FX-Insert-Selects, die schon gesetzt sind) im Index-Takt füllen
-  const targets = modSelects.filter(s => {
-    const card = s.closest('.source-card, .mod-card, .card, [data-mod-idx], .panel > div');
-    const txt = (card ? card.textContent : '') || '';
-    return !/\bFX\b/.test(s.parentElement?.textContent || '') && !txt.includes('FX cloud_reverb');
+  const norm = (v) => String(v || '')
+    .toLowerCase()
+    .replace(/^.*[/\\]/, '')
+    .replace(/^lib/, '')
+    .replace(/_mod(?=\.so|$)/, '')
+    .replace(/\.(so|synapsdsp|dll|dylib)$/i, '')
+    .replace(/[^a-z0-9]+/g, '');
+
+  const selects = Array.from(document.querySelectorAll('select')).filter(sel => {
+    const opts = Array.from(sel.options || []);
+    return opts.some(o => o.textContent.includes('-- Modul --') || /\.so\b/i.test(o.value || '') || /\.so\b/i.test(o.textContent || ''));
   });
 
-  const list = targets.length ? targets : modSelects;
+  const dspSelects = selects.filter(sel => {
+    const wrap = sel.closest('.card, .source-card, .mod-card, .panel > div, div') || sel.parentElement;
+    const txt = (wrap && wrap.textContent) ? wrap.textContent : '';
+    return !txt.includes('Wet (0..1)') && !/\bFX\s+cloud_reverb\b/.test(txt);
+  });
+
+  const list = dspSelects.length >= dspMods.length ? dspSelects : selects;
+
   dspMods.forEach((m, i) => {
     const sel = list[i];
     if(!sel) return;
     const cand = m.module || m.name || m.id || m.file || m.path || '';
     if(!cand) return;
-    const ok = (typeof window.__ensureModInSelect === 'function')
-      ? window.__ensureModInSelect(sel, cand)
-      : ((typeof window.__pickModOption === 'function') ? window.__pickModOption(sel, cand) : false);
-    if(ok){
+
+    let applied = false;
+    if(typeof window.__ensureModInSelect === 'function'){
+      applied = Boolean(window.__ensureModInSelect(sel, cand));
+    }
+    if(!applied){
+      const ck = norm(cand);
+      const hitOpt = Array.from(sel.options || []).find(o => {
+        const ov = norm(o.value);
+        const ot = norm(o.textContent);
+        return (ck && (ov === ck || ot.includes(ck) || ck.includes(ov)));
+      });
+      if(hitOpt){
+        sel.value = hitOpt.value;
+        applied = true;
+      } else {
+        const meta = pool.find(x => x && [x.id, x.name, x.file, x.path].some(v => norm(v) === ck));
+        const val = meta ? (meta.id || meta.name || cand) : cand;
+        const label = meta ? `${meta.name || meta.id} (${meta.file || 'dsp'})` : `${cand}`;
+        let opt = Array.from(sel.options || []).find(o => o.value === val);
+        if(!opt){
+          opt = document.createElement('option');
+          opt.value = val;
+          opt.textContent = label;
+          sel.appendChild(opt);
+        }
+        sel.value = val;
+        applied = true;
+      }
+    }
+
+    if(applied && sel.dataset.synapsSyncedVal !== sel.value){
+      sel.dataset.synapsSyncedVal = sel.value;
       sel.dispatchEvent(new Event('change', {bubbles: true}));
     }
   });
@@ -1274,10 +1316,12 @@ window.__forceSyncJobModules = function(job){
 const _origApplyJobToForm = window.applyJobToForm;
 window.applyJobToForm = function(job){
   const raw = job;
+  window.__LAST_JOB = job;
   if(typeof _origApplyJobToForm === 'function') _origApplyJobToForm(job);
   setTimeout(() => {
     if(typeof window.__syncSynapsModuleSelects === 'function') window.__syncSynapsModuleSelects(job);
     if(typeof window.__forceSyncJobModules === 'function') window.__forceSyncJobModules(job);
+    setTimeout(() => { if(typeof window.__forceSyncJobModules === 'function') window.__forceSyncJobModules(job); }, 350);
   }, 120); // __syncOnApply
   if(!job || typeof job !== 'object') return;
 
