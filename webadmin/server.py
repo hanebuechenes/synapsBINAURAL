@@ -1242,16 +1242,30 @@ window.__forceSyncJobModules = function(job){
   const cfg = (job.config && typeof job.config === 'object') ? job.config : job;
   const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(job.modules) ? job.modules : []);
   if(!mods.length) return;
-  const cards = Array.from(document.querySelectorAll('.source-card, .mod-card, [data-mod-idx], .panel .card')).filter(el => el.querySelector('select'));
-  const targets = cards.length ? cards : Array.from(document.querySelectorAll('select')).map(s => s.parentElement).filter(Boolean);
-  mods.forEach((m, i) => {
-    const cand = (m && (m.module || m.name || m.id || m.file || m.path)) || '';
-    if(!cand) return;
-    const host = targets[i];
-    if(!host) return;
-    const sel = host.querySelector('select:nth-of-type(2)') || host.querySelector('select');
+
+  const dspMods = mods.filter(m => m && (m.kind || 'dsp') !== 'fx');
+  const allSelects = Array.from(document.querySelectorAll('select'));
+  const modSelects = allSelects.filter(s =>
+    Array.from(s.options || []).some(o => o.textContent.includes('-- Modul --') || /\.so/i.test(o.value || ''))
+  );
+
+  // Nur die reinen DSP-Selects (nicht die FX-Insert-Selects, die schon gesetzt sind) im Index-Takt füllen
+  const targets = modSelects.filter(s => {
+    const card = s.closest('.source-card, .mod-card, .card, [data-mod-idx], .panel > div');
+    const txt = (card ? card.textContent : '') || '';
+    return !/FX/.test(s.parentElement?.textContent || '') && !txt.includes('FX cloud_reverb');
+  });
+
+  const list = targets.length ? targets : modSelects;
+  dspMods.forEach((m, i) => {
+    const sel = list[i];
     if(!sel) return;
-    if(typeof window.__ensureModInSelect === 'function' && window.__ensureModInSelect(sel, cand)){
+    const cand = m.module || m.name || m.id || m.file || m.path || '';
+    if(!cand) return;
+    const ok = (typeof window.__ensureModInSelect === 'function')
+      ? window.__ensureModInSelect(sel, cand)
+      : ((typeof window.__pickModOption === 'function') ? window.__pickModOption(sel, cand) : false);
+    if(ok){
       sel.dispatchEvent(new Event('change', {bubbles: true}));
     }
   });
