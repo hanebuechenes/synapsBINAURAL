@@ -251,6 +251,15 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
 .out-name,.out-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .out-summary-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px;padding:5px 8px;border-radius:6px;background:#0a0f18;border:1px solid #1e2a3d;font-size:11px;color:#dbe6f6}
 
+
+/* --- synapsBINAURAL row actions lock --- */
+.out-group-files{display:flex;flex-direction:column;gap:3px;padding:4px 6px;min-width:0}
+.out-row{display:flex !important;align-items:center !important;justify-content:space-between !important;gap:8px !important;padding:4px 7px !important;min-width:0 !important}
+.out-row > div:first-child{flex:1 1 auto !important;min-width:0 !important;overflow:hidden !important}
+.out-name,.out-meta{display:block !important;overflow:hidden !important;text-overflow:ellipsis !important;white-space:nowrap !important}
+.out-row .out-actions{display:flex !important;align-items:center !important;justify-content:flex-end !important;gap:4px !important;flex:0 0 auto !important;flex-wrap:nowrap !important;width:auto !important;min-width:max-content !important}
+.out-row .out-actions button,.out-row .out-actions a{display:inline-flex !important;align-items:center !important;justify-content:center !important;flex:0 0 auto !important;width:auto !important;min-width:34px !important;padding:2px 7px !important;font-size:10.5px !important;line-height:1.1 !important;white-space:nowrap !important;text-decoration:none !important}
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
