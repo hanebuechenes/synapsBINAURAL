@@ -2045,6 +2045,7 @@ class Handler(BaseHTTPRequestHandler):
                 fx_mods = []
 
             payload = {
+                # fx_role wird unten pro Eintrag ergänzt
                 "modules": atmo_mods,
                 "fx_modules": fx_mods,
                 "all_count": all_count,
