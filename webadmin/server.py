@@ -760,32 +760,510 @@ async function loadJobFile(){
 
   if(msg){
     msg.textContent = 'Geladen: ' + name + (job?.sync ? ' (sync=true)' : '');
-    setTimeout(() => {
-    if(typeof window.__syncSynapsModuleSelects === 'function') window.__syncSynapsModuleSelects(job);
-    if(typeof window.__forceSyncJobModules === 'function') window.__forceSyncJobModules(job);
-    const cfg = (job && typeof job.config === 'object') ? job.config : (job || {});
-    const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(job && job.modules) ? job.modules : []);
-    const sels = Array.from(document.querySelectorAll('select')).filter(s => Array.from(s.options || []).some(o => o.textContent.includes('-- Modul --') || o.value.endsWith('.so')));
-    sels.forEach((sel, idx) => {
-      const m = mods[idx] || {};
-      const cand = (m && (m.module || m.name || m.id || m.file || m.path)) || '';
-      if(!cand) return;
-      const ok = (typeof window.__ensureModInSelect === 'function')
-        ? window.__ensureModInSelect(sel, cand)
-        : ((typeof window.__pickModOption === 'function') ? window.__pickModOption(sel, cand) : false);
-      if(!ok && (!sel.value || sel.value === '__missing__')){
-        let opt = sel.querySelector('option[value="__missing__"]');
-        if(!opt){
-          opt = document.createElement('option');
-          opt.value = '__missing__';
-          sel.appendChild(opt);
-        }
-        opt.textContent = `fehlt in DSP: ${cand}`;
-        sel.value = '__missing__';
-      }
-      sel.dispatchEvent(new Event('change', {bubbles: true}));
+    setTimeout(()=>{ if(msg.textContent.startsWith('Geladen: ' + name)) msg.textContent = ''; }, 2500);
+  }
+}
+
+async function saveJobFile(){
+  const profName = document.getElementById('prof')?.value || '';
+  const dur = Number(document.getElementById('dur')?.value || 180);
+  const rid = (document.getElementById('p_id')?.value || CURRENT?.id || '').trim();
+  const seedVal = (document.getElementById('p_seed')?.value || CURRENT?.seed || '').toString().trim();
+  const moodVal = (CURRENT?.mood || profName || 'job').toString().replace(/\.json$/i, '').replace(/^bnr_/, '');
+
+  const nameInput = document.getElementById('job_name');
+  const rawTyped = (nameInput?.value || '').trim();
+  const safeTyped = rawTyped.split('/').pop().split('\\').pop().trim();
+
+  let base;
+  if (safeTyped) {
+    base = safeTyped.replace(/\.job\.json$/i, '').replace(/\.json$/i, '') + '.job.json';
+  } else if (rid) {
+    base = rid.replace(/\.job\.json$/i, '').replace(/\.json$/i, '') + '.job.json';
+  } else {
+    base = `bnr_${moodVal}${seedVal ? '_' + seedVal : ''}.job.json`;
+  }
+
+  const bm = {
+    enabled: Boolean(document.getElementById('bm_en')?.checked),
+    depth: Number(document.getElementById('bm_depth')?.value ?? CURRENT?.binaural_morph?.depth ?? 0.25),
+    ramp_blend: Number(document.getElementById('bm_blend')?.value ?? CURRENT?.binaural_morph?.ramp_blend ?? 0.25),
+    smooth_sec: Number(document.getElementById('bm_smooth')?.value ?? CURRENT?.binaural_morph?.smooth_sec ?? 120),
+    beat_min_hz: Number(document.getElementById('bm_bmin')?.value ?? CURRENT?.binaural_morph?.beat_min_hz ?? 2.0),
+    beat_max_hz: Number(document.getElementById('bm_bmax')?.value ?? CURRENT?.binaural_morph?.beat_max_hz ?? 18.0),
+    base_min_hz: Number(document.getElementById('bm_cmin')?.value ?? CURRENT?.binaural_morph?.base_min_hz ?? 120),
+    base_max_hz: Number(document.getElementById('bm_cmax')?.value ?? CURRENT?.binaural_morph?.base_max_hz ?? 240),
+    drift_max_hz: Number(document.getElementById('bm_dmax')?.value ?? CURRENT?.binaural_morph?.drift_max_hz ?? 8.0),
+    seed_offset: Number(document.getElementById('bm_seed')?.value ?? CURRENT?.binaural_morph?.seed_offset ?? 777),
+  };
+  const jobStem = base.replace(/\.job\.json$/i, '').replace(/\.json$/i, '');
+  const syncedId = safeTyped ? jobStem : (rid || CURRENT?.id || jobStem);
+  if (safeTyped && document.getElementById('p_id')) document.getElementById('p_id').value = syncedId;
+  const jobPayload = Object.assign({}, CURRENT || {}, {
+    id: syncedId,
+    render_id: syncedId,
+    title: (document.getElementById('p_title')?.value || CURRENT?.title || '').trim(),
+    seed: Number(document.getElementById('p_seed')?.value ?? CURRENT?.seed ?? 0),
+    profile: profName,
+    duration_sec: dur,
+    duration_s: dur,
+    binaural_morph: bm,
+    master_fx: Array.isArray(CURRENT?.master_fx) ? CURRENT.master_fx : [],
+    atmosphere: CURRENT?.atmosphere || { sources: [] },
+    sync: true,
+  });
+  const payload = { name: base, job: jobPayload };
+  const res = await fetch('/api/job', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const msg = document.getElementById('job_msg');
+  if (res.ok) {
+    if (nameInput) nameInput.value = base;
+    if (msg) msg.textContent = 'Job gespeichert: ' + base;
+    await refresh(false);
+    const jsel = document.getElementById('jobfile');
+    if (jsel) jsel.value = base;
+    setTimeout(() => { if (msg) msg.textContent = ''; }, 2500);
+  } else if (msg) {
+    msg.textContent = 'Fehler beim Speichern (' + res.status + ')';
+  }
+}
+init();
+
+
+let OUTPUT_ITEMS = [];
+let OUT_ZERO_ONLY = false;
+
+function fmtBytes(n){
+  if(!n || n <= 0) return '0 B';
+  const u = ['B','KB','MB','GB'];
+  let i = 0, v = n;
+  while(v >= 1024 && i < u.length - 1){ v /= 1024; i++; }
+  return v.toFixed(i === 0 ? 0 : 1) + ' ' + u[i];
+}
+
+function setPill(id, ok, txt){
+  const e = document.getElementById(id);
+  if(e){ e.className = 'pill ' + (ok ? 'ok' : 'bad'); e.textContent = txt; }
+}
+
+function toggleZeroOnly(){
+  OUT_ZERO_ONLY = !OUT_ZERO_ONLY;
+  renderOutputs();
+}
+
+function releaseKeyFromName(name){
+  return name
+    .replace(/_(master\.flac|demo_60s\.mp3|preview\.wav|manifest\.json|_release\.zip)$/, '')
+    .replace(/\.manifest\.json$/, '');
+}
+
+function renderOutputs(){
+  const box = document.getElementById('out_list');
+  if(!box) return;
+  const fi = document.getElementById('out_filter');
+  const q = (fi && fi.dataset.userTyped === '1' ? fi.value : '').toLowerCase().trim();
+  const ext = document.getElementById('out_ext')?.value || '';
+  const sort = document.getElementById('out_sort')?.value || 'mtime';
+  const mode = document.getElementById('out_view_mode')?.value || 'grouped';
+
+  let rows = OUTPUT_ITEMS.filter(it => {
+    if(ext && !it.name.toLowerCase().endsWith(ext)) return false;
+    if(OUT_ZERO_ONLY && (it.size_bytes || 0) > 0) return false;
+    if(q && !it.name.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  rows.sort((a,b) =>
+    sort === 'size' ? (b.size_bytes || 0) - (a.size_bytes || 0) :
+    sort === 'name' ? a.name.localeCompare(b.name) :
+    (b.mtime || 0) - (a.mtime || 0)
+  );
+
+  const totalBytes = rows.reduce((s,x) => s + (x.size_bytes || 0), 0);
+  const zeroCount = rows.filter(x => (x.size_bytes || 0) === 0).length;
+  const sumEl = document.getElementById('out_summary');
+  if(sumEl){
+    sumEl.textContent = `${rows.length} Dateien · ${fmtBytes(totalBytes)}${zeroCount ? ' · ' + zeroCount + '× 0-KB' : ''}${OUT_ZERO_ONLY ? ' [0-KB aktiv]' : ''}`;
+  }
+  const countsEl = document.getElementById('out_counts');
+  const hasShop = Boolean(window.SHOP_CHECK_OK) && Array.isArray(window.SHOP_RELEASE_IDS) && window.SHOP_RELEASE_IDS.length > 0;
+  if(countsEl){
+    countsEl.textContent = hasShop
+      ? `${OUTPUT_ITEMS.length} Dateien · Shop-Sync aktiv`
+      : `${OUTPUT_ITEMS.length} Dateien · Shop-DB Auth offen`;
+  }
+  const bulkBtn = document.querySelector('#out_summary_bar button.warn');
+  if(bulkBtn){
+    bulkBtn.disabled = !hasShop;
+    bulkBtn.title = hasShop ? 'Nur Dateien löschen, die nicht im Shop sind' : 'Deaktiviert: PG-Auth für shop_release_ids nicht konfiguriert';
+  }
+
+  const rowHtml = it => {
+    const dt = it.mtime ? new Date(it.mtime * 1000).toLocaleString() : '';
+    const zeroBadge = (it.size_bytes || 0) === 0 ? ' <span class="badge-zero">0 KB</span>' : '';
+    const safeName = it.name.replace(/'/g, '');
+    return `<div class="out-row">
+      <div>
+        <div class="out-name">${it.name}${zeroBadge}</div>
+        <div class="out-meta">${fmtBytes(it.size_bytes)} · ${dt}</div>
+      </div>
+      <div class="out-actions">
+        ${/\.(flac|mp3|wav)$/i.test(it.name) ? `<button type="button" onclick="playAudioFile('${safeName}')">Play</button>` : ''}<a href="/api/download?file=${encodeURIComponent(it.name)}">DL</a>
+        <button class="del" type="button" onclick="deleteOutput('${safeName}')">Del</button>
+      </div>
+    </div>`;
+  };
+
+  if(mode === 'flat'){
+    box.innerHTML = rows.map(rowHtml).join('') || '<div class="out-meta">Keine Dateien.</div>';
+    return;
+  }
+
+  const groups = new Map();
+  for(const it of rows){
+    const k = releaseKeyFromName(it.name);
+    if(!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(it);
+  }
+
+  const entries = Array.from(groups.entries()).sort((a,b) => {
+    const ma = Math.max(...a[1].map(x => x.mtime || 0));
+    const mb = Math.max(...b[1].map(x => x.mtime || 0));
+    return sort === 'name' ? a[0].localeCompare(b[0]) : mb - ma;
+  });
+
+  box.innerHTML = entries.map(([rid, files]) => {
+    const gBytes = files.reduce((s,x) => s + (x.size_bytes || 0), 0);
+    const latest = Math.max(...files.map(x => x.mtime || 0));
+    const dt = latest ? new Date(latest * 1000).toLocaleString() : '';
+    const safeRid = rid.replace(/'/g, '');
+    return `<div class="out-group">
+      <div class="out-group-hdr">
+        <div>
+          <div class="out-group-title">${rid}</div>
+          <div class="out-group-sub">${files.length} Dateien · ${fmtBytes(gBytes)} · ${dt}</div>
+        </div>
+        <div class="out-actions">
+          ${isReleaseIdInShop(rid)
+            ? '<span class="out-badge ok">Im Shop</span>'
+            : `<span class="out-badge unsync">Nicht im Shop</span><button class="del" type="button" onclick='deletePackageGroup(${JSON.stringify(rid)}, ${JSON.stringify(files.map(x=>x.name))})'>Paket löschen</button>`}
+
+        </div>
+      </div>
+      <div class="out-group-files">${files.map(rowHtml).join('')}</div>
+    </div>`;
+  }).join('') || '<div class="out-meta">Keine Dateien.</div>';
+}
+
+function isReleaseIdInShop(rid){
+  const shopSet = new Set(Array.isArray(window.SHOP_RELEASE_IDS) ? window.SHOP_RELEASE_IDS.map(String) : []);
+  if(!shopSet.size || !rid) return false;
+  const norm = String(rid).replace(/_/g, '-').toLowerCase();
+  for(const s of shopSet){
+    const sl = String(s).toLowerCase();
+    if(sl === String(rid).toLowerCase() || sl === norm || sl.replace(/_/g, '-') === norm) return true;
+  }
+  return false;
+}
+
+async function deletePackageGroup(rid, names){
+  if(isReleaseIdInShop(rid)){
+    alert(`Paket "${rid}" ist im Shop gelistet und wird nicht gelöscht.`);
+    return;
+  }
+  const list = Array.isArray(names) ? names.filter(Boolean) : [];
+  if(!list.length) return;
+  if(!confirm(`Lokales Renderpaket "${rid}" (${list.length} Datei(en)) aus ./waves löschen?`)) return;
+  let r;
+  try {
+    r = await fetch('/api/outputs/delete_unsynced', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({names: list})
     });
-  }, 120); // __syncOnApply
+  } catch (err) {
+    alert('Netzwerkfehler beim Löschen: ' + (err && err.message ? err.message : err));
+    return;
+  }
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok || j.ok === false){
+    alert('Paket-Löschen fehlgeschlagen: ' + (j.error || r.status));
+    return;
+  }
+  if(typeof refreshOutputs === 'function') await refreshOutputs();
+}
+
+async function publishReleaseId(rid){
+  const mode = document.getElementById('pub_mode')?.value || 'free';
+  const price = parseInt(document.getElementById('pub_price_cents')?.value || '0', 10) || 0;
+  const title = (document.getElementById('pub_title')?.value || '').trim();
+  const r = await fetch('/api/publish', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({release_id: rid, mode, price_cents: price, title})
+  });
+  const d = await r.json().catch(() => ({}));
+  alert(d.message || 'Sync gestartet');
+  setTimeout(refreshOutputs, 1500);
+}
+
+async function publishCurrentRelease(){
+  const inp = document.getElementById('pub_release_id');
+  const rid = (inp?.value || '').trim() || 'delta_tiefenstrom_60m';
+  if(inp && !inp.value) inp.value = rid;
+  await publishReleaseId(rid);
+}
+
+async function deleteOutput(name){
+  if(!confirm('Löschen: ' + name + '?')) return;
+  const r = await fetch('/api/outputs/delete', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name})
+  });
+  if(r.ok) refreshOutputs();
+}
+
+async function refreshOutputs(){
+  try{
+    const r = await fetch('/api/outputs?_=' + Date.now());
+    if(!r.ok) return;
+    const d = await r.json();
+    OUTPUT_ITEMS = d.files || [];
+    window.SHOP_RELEASE_IDS = Array.isArray(d.shop_release_ids) ? d.shop_release_ids : [];
+    window.SHOP_CHECK_OK = Boolean(d.shop_check_ok);
+    setPill('pill-pg', !!d.pg_ok, 'PG: ' + (d.pg_ok ? 'synaps_brain OK' : 'offline'));
+    setPill('pill-tun', !!d.tunnel_ok, 'Tunnel :18787: ' + (d.tunnel_ok ? 'UP' : 'DOWN'));
+    setPill('pill-mail', !!d.mail_ok, 'Mail Sync: ' + (d.mail_ok ? 'OK' : 'check'));
+    renderOutputs();
+  }catch(_){}
+}
+
+setTimeout(() => { refreshOutputs(); }, 250);
+
+let ACTIVE_OUT_TAB = 'waves';
+let MAIL_PACKAGES = [];
+
+function switchOutTab(tab){
+  ACTIVE_OUT_TAB = tab;
+  document.getElementById('tab-waves')?.classList.toggle('active', tab === 'waves');
+  document.getElementById('tab-mail')?.classList.toggle('active', tab === 'mail');
+  const pw = document.getElementById('panel-waves');
+  const pm = document.getElementById('panel-mail');
+  if(pw) pw.style.display = tab === 'waves' ? '' : 'none';
+  if(pm) pm.style.display = tab === 'mail' ? '' : 'none';
+  if(tab === 'mail') refreshMailReleases();
+  else refreshOutputs();
+}
+
+async function refreshMailReleases(){
+  const box = document.getElementById('mail_list');
+  const sum = document.getElementById('mail_summary');
+  if(sum) sum.textContent = 'Prüfe /srv/synapslabs/releases…';
+  try{
+    const r = await fetch('/api/mail_releases?_=' + Date.now());
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    MAIL_PACKAGES = d.packages || [];
+    const total = MAIL_PACKAGES.reduce((s,x)=>s+(x.size_bytes||0),0);
+    if(sum) sum.textContent = `${MAIL_PACKAGES.length} Pakete · ${fmtBytes(total)} (${d.dir || '/srv/synapslabs/releases'})`;
+    if(box){
+      box.innerHTML = MAIL_PACKAGES.map(pkg => {
+        const dt = pkg.mtime ? new Date(pkg.mtime*1000).toLocaleString() : '';
+        return `<div class="mail-pkg"><div><div class="out-name">${pkg.name}</div><div class="out-meta">${fmtBytes(pkg.size_bytes)} · ${dt}</div></div><span class="pill ok">auf mail</span></div>`;
+      }).join('') || '<div class="out-meta">Keine Pakete auf mail gefunden.</div>';
+    }
+  }catch(_){
+    if(sum) sum.textContent = 'Mail-Pakete nicht abrufbar';
+  }
+}
+
+
+window.playAudioFile = function(name){
+  const bar = document.getElementById('audio_player_bar');
+  const pl = document.getElementById('audio_player');
+  const lbl = document.getElementById('audio_now');
+  const err = document.getElementById('audio_err');
+  if(!bar || !pl) return;
+  if(err) err.textContent = '';
+  bar.style.display = 'flex';
+  if(lbl) lbl.textContent = name;
+  pl.onerror = () => { if(err) err.textContent = 'Stream-Fehler (' + (pl.error?.code || '?') + ')'; };
+  pl.src = '/api/audio?file=' + encodeURIComponent(name) + '&_=' + Date.now();
+  pl.load();
+  const pr = pl.play();
+  if(pr && typeof pr.catch === 'function') pr.catch(e => { if(err) err.textContent = e.message || 'Autoplay blockiert'; });
+};
+window.stopAudioPlayer = function(){
+  const bar = document.getElementById('audio_player_bar');
+  const pl = document.getElementById('audio_player');
+  if(pl){ pl.pause(); pl.removeAttribute('src'); pl.load(); }
+  if(bar) bar.style.display = 'none';
+};
+
+
+(function(){if(document.getElementById('audio_player_bar'))return;const d=document.createElement('div');d.innerHTML='<div id="audio_player_bar" style="position:fixed;left:16px;right:16px;bottom:14px;z-index:9999;display:none;align-items:center;gap:10px;padding:10px 14px;border:1px solid #3c5b88;border-radius:10px;background:#0d1524;box-shadow:0 10px 30px rgba(0,0,0,.55);"><span id="audio_now" style="font-family:ui-monospace,monospace;font-size:12px;color:#e7f0ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px;"></span><audio id="audio_player" controls preload="metadata" style="flex:1;height:34px;min-width:200px;"></audio><span id="audio_err" style="font-size:11px;color:#ff9aa8;"></span><button type="button" onclick="stopAudioPlayer()" style="background:#2a141b;color:#ffb4bf;border:1px solid #7d3342;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;">Stop</button></div>';if(d.firstElementChild)document.body.appendChild(d.firstElementChild);})();
+
+window.applyJobToForm = function(job){
+  if(!job || typeof job !== 'object') return;
+  const raw = job;
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if(el !== null && el !== undefined && v !== undefined) el.value = String(v);
+  };
+  const setChk = (id, v) => {
+    const el = document.getElementById(id);
+    if(el && typeof v === 'boolean') el.checked = v;
+  };
+  setVal('render_id', job.render_id);
+  setVal('title', job.title);
+  setVal('seed', job.seed);
+  setVal('sample_rate', job.sample_rate);
+  setVal('duration_s', job.duration_s);
+  setVal('base_hz', job.base_hz);
+  setVal('drift_hz', job.drift_hz);
+  setVal('drift_period_s', job.drift_period_s);
+  setVal('bin_gain_db', job.bin_gain_db);
+  setVal('target_lufs', job.target_lufs);
+  setVal('true_peak_db', job.true_peak_db);
+  setVal('fade_in_s', job.fade_in_s);
+  setVal('fade_out_s', job.fade_out_s);
+  setChk('dc_block', job.dc_block);
+  setChk('duck_binaural', job.duck_binaural);
+  setVal('pub_release_id', job.render_id);
+  setVal('pub_title', job.title);
+  const m = job.morph || {};
+  const bm = job.binaural_morph || m;
+  setChk('morph_enabled', Boolean(bm && bm.enabled));
+  if (bm) { setVal('morph_depth', bm.depth); setVal('morph_ramp_blend', bm.ramp_blend); setVal('morph_smooth_s', bm.smooth_s); }
+  setVal('morph_depth', m.depth);
+  setVal('morph_ramp_blend', m.ramp_blend);
+  setVal('morph_smooth_s', m.smooth_s);
+  setVal('beat_min_hz', m.beat_min_hz);
+  setVal('beat_max_hz', m.beat_max_hz);
+  setVal('base_min_hz', m.base_min_hz);
+  setVal('base_max_hz', m.base_max_hz);
+  setVal('drift_max_hz', m.drift_max_hz);
+  setVal('morph_seed_offset', m.seed_offset);
+  window.__LAST_GENERATED_JOB = job;
+};
+
+window.generateAndLoadJob = async function(){
+  const mood = document.getElementById('gen_mood')?.value || 'theta_drift';
+  const seedRaw = (document.getElementById('gen_seed')?.value || '').trim();
+  const durRaw = parseInt(document.getElementById('duration_s')?.value || '3600', 10) || 3600;
+  const payload = { mood, duration_s: durRaw };
+  if(seedRaw) payload.seed = parseInt(seedRaw, 10);
+  const r = await fetch('/api/jobs/generate', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok || !d.ok){
+    alert(d.message || 'Job-Generierung fehlgeschlagen');
+    return;
+  }
+  window.applyJobToForm(d.job);
+  if(typeof refreshJobsList === 'function') await refreshJobsList(d.filename); if(typeof refreshStatus === 'function') refreshStatus();
+  const st = document.getElementById('status');
+  if(st) st.textContent = 'Generiert & geladen: ' + d.filename;
+};
+
+
+window.refreshJobsList = async function(selectName){
+  try{
+    const r = await fetch('/api/job?list=1&_=' + Date.now());
+    const d = await r.json().catch(()=>null);
+    const items = Array.isArray(d) ? d : (d && Array.isArray(d.jobs) ? d.jobs : null);
+    const sel = document.querySelector('select[id*="job"], #job_select, #job_file_select');
+    if(sel && items){
+      const cur = selectName || sel.value;
+      sel.innerHTML = '<option value="">-- Job wählen --</option>' + items.map(n => `<option value="${n}">${n}</option>`).join('');
+      if(cur) sel.value = cur;
+    }
+  }catch(_){}
+};
+
+window.__normModKey = window.__normModKey || function(v){
+  return String(v || '')
+    .toLowerCase()
+    .replace(/^.*[/\\]/, '')
+    .replace(/^lib/, '')
+    .replace(/\.(so|synapsdsp|dll|dylib)$/i, '')
+    .replace(/[^a-z0-9]+/g, '');
+};
+window.__ensureModInSelect = function(sel, target){
+  if(!sel || !target) return false;
+  if(window.__pickModOption(sel, target)) return true;
+  const tKey = window.__normModKey(target);
+  const pool = []
+    .concat(Array.isArray(window.MODULES) ? window.MODULES : [])
+    .concat(Array.isArray(window.FX_MODULES) ? window.FX_MODULES : []);
+  const hit = pool.find(m => {
+    if(!m || typeof m !== 'object') return false;
+    const keys = [m.id, m.name, m.file, m.path].map(window.__normModKey).filter(Boolean);
+    return keys.includes(tKey);
+  });
+  if(hit){
+    const val = hit.id || hit.name || hit.file || target;
+    if(!Array.from(sel.options || []).some(o => o.value === val)){
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = `${hit.name || hit.id} (${hit.file || 'fx'})`;
+      sel.appendChild(opt);
+    }
+    sel.value = val;
+    return true;
+  }
+  return false;
+};
+
+window.__pickModOption = window.__pickModOption || function(sel, target){
+  if(!sel || !target) return false;
+  const opts = Array.from(sel.options || []);
+  const tRaw = String(target).trim();
+  const tKey = window.__normModKey(tRaw);
+  let hit = opts.find(o => o.value === tRaw || o.textContent.trim() === tRaw);
+  if(!hit && tKey) hit = opts.find(o => window.__normModKey(o.value) === tKey || window.__normModKey(o.textContent) === tKey);
+  if(!hit && tKey) hit = opts.find(o => {
+    const ok = window.__normModKey(o.value || o.textContent);
+    return ok && (ok.includes(tKey) || tKey.includes(ok));
+  });
+  if(hit){ sel.value = hit.value; return true; }
+  return false;
+};
+
+window.__forceSyncJobModules = function(job){
+  if(!job || typeof job !== 'object') return;
+  const cfg = (job.config && typeof job.config === 'object') ? job.config : job;
+  const mods = Array.isArray(cfg.modules) ? cfg.modules : (Array.isArray(job.modules) ? job.modules : []);
+  if(!mods.length) return;
+  const cards = Array.from(document.querySelectorAll('.source-card, .mod-card, [data-mod-idx], .panel .card')).filter(el => el.querySelector('select'));
+  const targets = cards.length ? cards : Array.from(document.querySelectorAll('select')).map(s => s.parentElement).filter(Boolean);
+  mods.forEach((m, i) => {
+    const cand = (m && (m.module || m.name || m.id || m.file || m.path)) || '';
+    if(!cand) return;
+    const host = targets[i];
+    if(!host) return;
+    const sel = host.querySelector('select:nth-of-type(2)') || host.querySelector('select');
+    if(!sel) return;
+    if(typeof window.__ensureModInSelect === 'function' && window.__ensureModInSelect(sel, cand)){
+      sel.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+  });
+};
+
+const _origApplyJobToForm = window.applyJobToForm;
+window.applyJobToForm = function(job){
+  const raw = job;
+  if(typeof _origApplyJobToForm === 'function') _origApplyJobToForm(job);
+  setTimeout(() => {
+    
+}, 120); // __syncOnApply
   if(!job || typeof job !== 'object') return;
 
   const cfg = (job.config && typeof job.config === 'object') ? job.config : job;
