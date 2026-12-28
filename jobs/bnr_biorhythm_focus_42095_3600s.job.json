@@ -179,7 +179,7 @@
       {
         "name": "boltzmann_wash",
         "module": "boltzmann_wash",
-        "path": "/opt/synapsDSP/modules/boltzmann_wash.synapsdsp/bin/linux_x86_64/libboltzmann_wash_mod.so",
+        "path": "/opt/synapsDSP/modules/cloud_reverb.synapsdsp/bin/linux_x86_64/libcloud_reverb_mod.so",
         "gain_db": -18.1,
         "pan": -0.31,
         "mod_depth": 0.348,
@@ -190,7 +190,7 @@
         "fx_inserts": [
           {
             "module": "cloud_reverb",
-            "path": "/opt/synapsDSP/build/libcloud_reverb_mod.so",
+            "path": "/opt/synapsDSP/modules/cloud_reverb.synapsdsp/bin/linux_x86_64/libcloud_reverb_mod.so",
             "wet": 0.37,
             "morph_smooth_sec": 162,
             "slot": 0
@@ -238,7 +238,7 @@
       {
         "name": "granular_cloud",
         "module": "granular_cloud",
-        "path": "/opt/synapsDSP/modules/granular_cloud.synapsdsp/bin/linux_x86_64/libgranular_cloud.so",
+        "path": "/opt/synapsDSP/modules/cloud_reverb.synapsdsp/bin/linux_x86_64/libcloud_reverb_mod.so",
         "gain_db": -20.1,
         "pan": 0.47,
         "mod_depth": 0.251,
@@ -258,7 +258,7 @@
       {
         "name": "dark_pad_drone",
         "module": "dark_pad_drone",
-        "path": "/opt/synapsDSP/modules/dark_pad_drone.synapsdsp/bin/linux_x86_64/libdark_pad_drone.so",
+        "path": "/opt/synapsDSP/modules/spacedrone.synapsdsp/bin/linux_x86_64/libspacedrone.so",
         "gain_db": -21.3,
         "pan": -0.08,
         "mod_depth": 0.309,

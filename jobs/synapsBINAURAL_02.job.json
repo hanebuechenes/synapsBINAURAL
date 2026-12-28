@@ -1,0 +1,307 @@
+{
+  "job_version": 2,
+  "generated": "2026-12-28T06:14:49.524444+00:00",
+  "mood": "biorhythm_focus",
+  "seed": 1442,
+  "render_id": "synapsBINAURAL_02",
+  "title": "Biorhythm Focus · 1442",
+  "master_fx": [
+    {
+      "path": "/opt/synapsDSP/modules/cloud_reverb.synapsdsp/bin/linux_x86_64/libcloud_reverb_mod.so",
+      "wet": 0.25,
+      "mod_depth": 0.25,
+      "mod_rate_hz": 0.025,
+      "smart_morph": true,
+      "morph_smooth_sec": 60,
+      "morph_seed_offset": 0,
+      "param_overrides": {}
+    }
+  ],
+  "passes": [
+    "timeline_duration",
+    "morph_curves",
+    "gain_budget",
+    "binaural_atmos_coupling",
+    "spatial_cadence",
+    "schema_guard"
+  ],
+  "sample_rate": 48000,
+  "duration_s": 3600,
+  "base_hz": 190.5,
+  "drift_hz": 6.15,
+  "drift_period": 293,
+  "bin_gain_db": -19.1,
+  "target_lufs": -15.5,
+  "true_peak": -1,
+  "fade_in": 24,
+  "fade_out": 36,
+  "dc_block": true,
+  "duck_binaural": true,
+  "binaural_morph": {
+    "enabled": true,
+    "depth": 0.38,
+    "ramp_blend": 0.39,
+    "smooth_sec": 216,
+    "beat_min_hz": 5.21,
+    "beat_max_hz": 16.2,
+    "base_min_hz": 137.2,
+    "base_max_hz": 262.9,
+    "drift_max_hz": 8.3,
+    "seed_offset": 736
+  },
+  "beat_ramp": [
+    {
+      "t_sec": 0,
+      "beat_hz": 6.51,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 479,
+      "beat_hz": 8.95,
+      "curve": "smoothstep"
+    },
+    {
+      "t_sec": 885,
+      "beat_hz": 11.99,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 1408,
+      "beat_hz": 13.68,
+      "curve": "smoothstep"
+    },
+    {
+      "t_sec": 1795,
+      "beat_hz": 10.27,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 2272,
+      "beat_hz": 14.09,
+      "curve": "smoothstep"
+    },
+    {
+      "t_sec": 2730,
+      "beat_hz": 9.88,
+      "curve": "cosine"
+    },
+    {
+      "t_sec": 3105,
+      "beat_hz": 9.93,
+      "curve": "smoothstep"
+    },
+    {
+      "t_sec": 3600,
+      "beat_hz": 8.74,
+      "curve": "cosine"
+    }
+  ],
+  "modules": [
+    {
+      "kind": "dsp",
+      "module": "dark_pad_drone",
+      "gain_db": -16.5,
+      "mod_depth": 0.184,
+      "mod_rate": 0.0168,
+      "smooth_s": 170,
+      "seed_offset": 87,
+      "pan": -0.06,
+      "mod_rate_hz": 0.0168,
+      "morph_smooth_sec": 170,
+      "morph_seed_offset": 87
+    },
+    {
+      "kind": "fx",
+      "module": "diffus_kammer",
+      "wet": 0.32,
+      "gain_db": -17.1,
+      "mod_depth": 0.396,
+      "mod_rate": 0.0502,
+      "smooth_s": 150,
+      "seed_offset": 691,
+      "pan": 0.46,
+      "mod_rate_hz": 0.0502,
+      "morph_smooth_sec": 150,
+      "morph_seed_offset": 691
+    },
+    {
+      "kind": "dsp",
+      "module": "solaris",
+      "gain_db": -18.9,
+      "mod_depth": 0.315,
+      "mod_rate": 0.0304,
+      "smooth_s": 150,
+      "seed_offset": 566,
+      "pan": -0.33,
+      "mod_rate_hz": 0.0304,
+      "morph_smooth_sec": 150,
+      "morph_seed_offset": 566
+    },
+    {
+      "kind": "dsp",
+      "module": "spacedrone",
+      "gain_db": -20.1,
+      "mod_depth": 0.341,
+      "mod_rate": 0.0158,
+      "smooth_s": 170,
+      "seed_offset": 388,
+      "pan": 0.05,
+      "mod_rate_hz": 0.0158,
+      "morph_smooth_sec": 170,
+      "morph_seed_offset": 388
+    },
+    {
+      "kind": "dsp",
+      "module": "boltzmann_wash",
+      "gain_db": -21.3,
+      "mod_depth": 0.223,
+      "mod_rate": 0.0467,
+      "smooth_s": 150,
+      "seed_offset": 258,
+      "pan": -0.52,
+      "mod_rate_hz": 0.0467,
+      "morph_smooth_sec": 150,
+      "morph_seed_offset": 258
+    },
+    {
+      "kind": "dsp",
+      "module": "biorhythm",
+      "gain_db": -22.5,
+      "mod_depth": 0.225,
+      "mod_rate": 0.0115,
+      "smooth_s": 136,
+      "seed_offset": 40,
+      "pan": 0.2,
+      "mod_rate_hz": 0.0115,
+      "morph_smooth_sec": 136,
+      "morph_seed_offset": 40
+    }
+  ],
+  "atmosphere": {
+    "sources": [
+      {
+        "name": "dark_pad_drone",
+        "module": "dark_pad_drone",
+        "path": "/opt/synapsDSP/modules/spacedrone.synapsdsp/bin/linux_x86_64/libspacedrone.so",
+        "gain_db": -16.5,
+        "pan": -0.06,
+        "mod_depth": 0.184,
+        "mod_rate_hz": 0.0168,
+        "morph_smooth_sec": 170,
+        "morph_seed_offset": 87,
+        "smart_morph": true,
+        "fx_inserts": [
+          {
+            "module": "diffus_kammer",
+            "path": "/opt/synapsDSP/modules/diffus_kammer.synapsdsp/bin/linux_x86_64/libdiffus_kammer.so",
+            "wet": 0.32,
+            "morph_smooth_sec": 150,
+            "slot": 0
+          }
+        ],
+        "param_overrides": {},
+        "fx_chain": [
+          {
+            "path": "/opt/synapsDSP/modules/diffus_kammer.synapsdsp/bin/linux_x86_64/libdiffus_kammer.so",
+            "wet": 0.32,
+            "mod_depth": 0.396,
+            "mod_rate_hz": 0.03,
+            "smart_morph": true,
+            "morph_smooth_sec": 50,
+            "morph_seed_offset": 0,
+            "param_overrides": {}
+          }
+        ],
+        "kind": "dsp",
+        "mod_rate": 0.0168,
+        "smooth_s": 170,
+        "seed_offset": 87,
+        "type": "synaps_dsp"
+      },
+      {
+        "name": "solaris",
+        "module": "solaris",
+        "path": "/opt/synapsDSP/modules/solaris.synapsdsp/bin/linux_x86_64/libsolaris.so",
+        "gain_db": -18.9,
+        "pan": -0.33,
+        "mod_depth": 0.315,
+        "mod_rate_hz": 0.0304,
+        "morph_smooth_sec": 150,
+        "morph_seed_offset": 566,
+        "smart_morph": true,
+        "fx_inserts": [],
+        "param_overrides": {},
+        "fx_chain": [],
+        "kind": "dsp",
+        "mod_rate": 0.0304,
+        "smooth_s": 150,
+        "seed_offset": 566,
+        "type": "synaps_dsp"
+      },
+      {
+        "name": "spacedrone",
+        "module": "spacedrone",
+        "path": "/opt/synapsDSP/modules/spacedrone.synapsdsp/bin/linux_x86_64/libspacedrone.so",
+        "gain_db": -20.1,
+        "pan": 0.05,
+        "mod_depth": 0.341,
+        "mod_rate_hz": 0.0158,
+        "morph_smooth_sec": 170,
+        "morph_seed_offset": 388,
+        "smart_morph": true,
+        "fx_inserts": [],
+        "param_overrides": {},
+        "fx_chain": [],
+        "kind": "dsp",
+        "mod_rate": 0.0158,
+        "smooth_s": 170,
+        "seed_offset": 388,
+        "type": "synaps_dsp"
+      },
+      {
+        "name": "boltzmann_wash",
+        "module": "boltzmann_wash",
+        "path": "/opt/synapsDSP/modules/cloud_reverb.synapsdsp/bin/linux_x86_64/libcloud_reverb_mod.so",
+        "gain_db": -21.3,
+        "pan": -0.52,
+        "mod_depth": 0.223,
+        "mod_rate_hz": 0.0467,
+        "morph_smooth_sec": 150,
+        "morph_seed_offset": 258,
+        "smart_morph": true,
+        "fx_inserts": [],
+        "param_overrides": {},
+        "fx_chain": [],
+        "kind": "dsp",
+        "mod_rate": 0.0467,
+        "smooth_s": 150,
+        "seed_offset": 258,
+        "type": "synaps_dsp"
+      },
+      {
+        "name": "biorhythm",
+        "module": "biorhythm",
+        "path": "/opt/synapsDSP/modules/biorhythm.synapsdsp/bin/linux_x86_64/libbiorhythm.so",
+        "gain_db": -22.5,
+        "pan": 0.2,
+        "mod_depth": 0.225,
+        "mod_rate_hz": 0.0115,
+        "morph_smooth_sec": 136,
+        "morph_seed_offset": 40,
+        "smart_morph": true,
+        "fx_inserts": [],
+        "param_overrides": {},
+        "fx_chain": [],
+        "kind": "dsp",
+        "mod_rate": 0.0115,
+        "smooth_s": 136,
+        "seed_offset": 40,
+        "type": "synaps_dsp"
+      }
+    ]
+  },
+  "id": "synapsBINAURAL_02",
+  "profile": "biorhythm_focus.json",
+  "duration_sec": 3600,
+  "sync": true
+}

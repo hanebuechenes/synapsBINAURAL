@@ -63,7 +63,7 @@
       },
       {
         "type": "synaps_dsp",
-        "path": "/opt/synapsDSP/modules/bessel_caustic.synapsdsp/bin/linux_x86_64/libbessel_caustic.so",
+        "path": "/opt/synapsDSP/modules/spacedrone.synapsdsp/bin/linux_x86_64/libspacedrone.so",
         "gain_db": -14.5,
         "pan": 0.22,
         "mod_depth": 0.32,

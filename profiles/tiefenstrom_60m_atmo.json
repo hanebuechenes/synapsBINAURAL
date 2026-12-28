@@ -47,7 +47,7 @@
       },
       {
         "type": "synaps_dsp",
-        "path": "/opt/synapsDSP/modules/dark_pad_drone.synapsdsp/bin/linux_x86_64/libdark_pad_drone.so",
+        "path": "/opt/synapsDSP/modules/spacedrone.synapsdsp/bin/linux_x86_64/libspacedrone.so",
         "gain_db": -14.0,
         "pan": 0.24,
         "mod_depth": 0.32,

@@ -1,0 +1,167 @@
+{
+  "id": "bnr_biorhythm_focus_1442",
+  "title": "Biorhythm Focus · 1442",
+  "config": {
+    "job_version": 2,
+    "generated": "2026-12-28T06:14:49.524444+00:00",
+    "mood": "biorhythm_focus",
+    "seed": 1442,
+    "render_id": "bnr_biorhythm_focus_1442",
+    "title": "Biorhythm Focus · 1442",
+    "master_fx": [
+      {
+        "module": "cloud_reverb",
+        "wet": 0.25,
+        "smart_morph": true,
+        "morph_smooth_sec": 60
+      }
+    ],
+    "passes": [
+      "timeline_duration",
+      "morph_curves",
+      "gain_budget",
+      "binaural_atmos_coupling",
+      "spatial_cadence",
+      "schema_guard"
+    ],
+    "sample_rate": 48000,
+    "duration_s": 3600,
+    "base_hz": 190.5,
+    "drift_hz": 6.15,
+    "drift_period": 293,
+    "bin_gain_db": -19.1,
+    "target_lufs": -15.5,
+    "true_peak": -1.0,
+    "fade_in": 24,
+    "fade_out": 36,
+    "dc_block": true,
+    "duck_binaural": true,
+    "binaural_morph": {
+      "enabled": true,
+      "depth": 0.38,
+      "ramp_blend": 0.39,
+      "smooth_s": 216,
+      "beat_min_hz": 5.21,
+      "beat_max_hz": 16.2,
+      "base_min_hz": 137.2,
+      "base_max_hz": 262.9,
+      "drift_max_hz": 8.3,
+      "seed_offset": 736,
+      "atmos_coupling": {
+        "low_band_factor": 0.057,
+        "duck_mode": "dynamic_carrier_duck",
+        "bin_trim_db": -0.1
+      }
+    },
+    "beat_ramp": [
+      {
+        "t_sec": 0,
+        "beat_hz": 6.51,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 479,
+        "beat_hz": 8.95,
+        "curve": "smoothstep"
+      },
+      {
+        "t_sec": 885,
+        "beat_hz": 11.99,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 1408,
+        "beat_hz": 13.68,
+        "curve": "smoothstep"
+      },
+      {
+        "t_sec": 1795,
+        "beat_hz": 10.27,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 2272,
+        "beat_hz": 14.09,
+        "curve": "smoothstep"
+      },
+      {
+        "t_sec": 2730,
+        "beat_hz": 9.88,
+        "curve": "cosine"
+      },
+      {
+        "t_sec": 3105,
+        "beat_hz": 9.93,
+        "curve": "smoothstep"
+      },
+      {
+        "t_sec": 3600,
+        "beat_hz": 8.74,
+        "curve": "cosine"
+      }
+    ],
+    "modules": [
+      {
+        "kind": "dsp",
+        "module": "dark_pad_drone",
+        "gain_db": -16.5,
+        "mod_depth": 0.184,
+        "mod_rate": 0.0168,
+        "smooth_s": 170,
+        "seed_offset": 87,
+        "pan": -0.06
+      },
+      {
+        "kind": "fx",
+        "module": "diffus_kammer",
+        "wet": 0.32,
+        "gain_db": -17.1,
+        "mod_depth": 0.396,
+        "mod_rate": 0.0502,
+        "smooth_s": 150,
+        "seed_offset": 691,
+        "pan": 0.46
+      },
+      {
+        "kind": "dsp",
+        "module": "solaris",
+        "gain_db": -18.9,
+        "mod_depth": 0.315,
+        "mod_rate": 0.0304,
+        "smooth_s": 150,
+        "seed_offset": 566,
+        "pan": -0.33
+      },
+      {
+        "kind": "dsp",
+        "module": "spacedrone",
+        "gain_db": -20.1,
+        "mod_depth": 0.341,
+        "mod_rate": 0.0158,
+        "smooth_s": 170,
+        "seed_offset": 388,
+        "pan": 0.05
+      },
+      {
+        "kind": "dsp",
+        "module": "boltzmann_wash",
+        "gain_db": -21.3,
+        "mod_depth": 0.223,
+        "mod_rate": 0.0467,
+        "smooth_s": 150,
+        "seed_offset": 258,
+        "pan": -0.52
+      },
+      {
+        "kind": "dsp",
+        "module": "biorhythm",
+        "gain_db": -22.5,
+        "mod_depth": 0.225,
+        "mod_rate": 0.0115,
+        "smooth_s": 136,
+        "seed_offset": 40,
+        "pan": 0.2
+      }
+    ]
+  }
+}
