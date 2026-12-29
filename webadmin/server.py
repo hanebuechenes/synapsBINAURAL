@@ -3531,6 +3531,83 @@ async function renderSelectedJob(){
   setTimeout(synapsFilterShopSyncDropdown, 1200);
   setTimeout(synapsFilterShopSyncDropdown, 2800);
 
+
+  function synapsCollectInShopPackages(){
+    const inShop = new Set();
+    const localRack = document.getElementById("synaps_files_local_rack");
+    if(!localRack) return inShop;
+
+    // 1. Badges / Buttons mit exaktem Text "In Shop" suchen und im nächsten Karten-Container den Paketnamen lesen
+    const nodes = Array.from(localRack.querySelectorAll("button,span,a,div,li,tr"));
+    for(const el of nodes){
+      const t = (el.textContent || "").trim();
+      if(t === "In Shop" && el.children.length === 0){
+        let card = el.parentElement;
+        for(let depth = 0; depth < 5 && card && card !== localRack; depth++){
+          const ct = (card.textContent || "");
+          const m = ct.match(/\b(synapsBINAURAL_\d+|bnr_dual_fx_\d+|delta_tiefenstrom_\w+)\b/);
+          if(m){ inShop.add(m[1]); break; }
+          card = card.parentElement;
+        }
+      }
+    }
+
+    // 2. Fallback: auch Mail-Releases (_release.zip) als bereits vorhanden berücksichtigen
+    const mailRack = document.getElementById("synaps_files_mail_rack");
+    if(mailRack){
+      const mt = mailRack.textContent || "";
+      for(const m of mt.matchAll(/\b(synapsBINAURAL_\d+|bnr_dual_fx_\d+|delta_tiefenstrom_\w+)_release\.zip\b/g)){
+        inShop.add(m[1]);
+      }
+    }
+    return inShop;
+  }
+
+  function synapsFilterShopSyncDropdown(){
+    const sel = document.getElementById("shop_pkg_sel");
+    if(!sel) return;
+    const inShop = synapsCollectInShopPackages();
+    if(!inShop.size) return;
+
+    const opts = Array.from(sel.options).filter(o => o.value !== "");
+    if(!opts.length) return;
+
+    const remaining = opts.filter(o => !inShop.has(o.value));
+    const cur = sel.value;
+    if(remaining.length){
+      sel.innerHTML = remaining.map(o => '<option value="' + o.value + '">' + o.textContent + '</option>').join("");
+      if(remaining.some(o => o.value === cur)) sel.value = cur;
+    } else {
+      sel.innerHTML = '<option value="">-- Alle Pakete im Shop --</option>';
+    }
+  }
+
+  // Nach jedem Laden von synapsMoveShopSyncToFiles zwingend filtern + DOM-Änderungen beobachten
+  const _origMoveShopSync = typeof synapsMoveShopSyncToFiles === "function" ? synapsMoveShopSyncToFiles : null;
+  if(_origMoveShopSync && !window.__synapsMoveWrapped){
+    window.__synapsMoveWrapped = true;
+    window.synapsMoveShopSyncToFiles = async function(){
+      await _origMoveShopSync();
+      synapsFilterShopSyncDropdown();
+      const localRack = document.getElementById("synaps_files_local_rack");
+      if(localRack && !localRack.dataset.shopObs){
+        localRack.dataset.shopObs = "1";
+        let timer = null;
+        const obs = new MutationObserver(() => {
+          clearTimeout(timer);
+          timer = setTimeout(synapsFilterShopSyncDropdown, 150);
+        });
+        obs.observe(localRack, { childList: true, subtree: true });
+      }
+    };
+  }
+
+  setTimeout(() => {
+    if(typeof window.synapsMoveShopSyncToFiles === "function") window.synapsMoveShopSyncToFiles();
+    else synapsFilterShopSyncDropdown();
+  }, 1300);
+  setTimeout(synapsFilterShopSyncDropdown, 3200);
+
   rtLoadModules();
 
   rtLoadModules();
