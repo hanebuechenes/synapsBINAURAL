@@ -1969,6 +1969,7 @@ async function renderSelectedJob(){
         <input type="checkbox" id="rt_auto_push" checked> Auto-Push
       </label>
       <button type="button" id="rt_btn_reset" style="padding:2px 7px;font-size:10px;">Defaults</button>
+      <button type="button" id="rt_btn_save" style="padding:2px 7px;font-size:10px;">Save Preset</button>
       <button type="button" id="rt_btn_push" style="padding:2px 7px;font-size:10px;">Push Override</button>
       <span id="rt_status_badge" class="synaps-rack-badge">idle</span>
     </span>
@@ -2035,7 +2036,7 @@ async function renderSelectedJob(){
       const b=document.getElementById("rack_dsp_badge"); if(b){b.textContent="OK";b.className="synaps-rack-badge ok";}
       const c=document.getElementById("rack_dsp_counts"); if(c) c.textContent=mods.length+" synth / "+fxs.length+" fx";
       const l=document.getElementById("rack_dsp_list");
-      if(l) l.innerHTML=mods.slice(0,20).map(x=>'<div class="synaps-rack-row"><span>'+(x.name||x.id)+'</span></div>').join("");
+      if(l) l.innerHTML=mods.slice(0,20).map(x=>{const n=x.name||x.id;return '<div class="synaps-rack-row"><span style="cursor:pointer;color:#93c5fd;" onclick="window.__rtSelectMod&&window.__rtSelectMod(\''+n+'\')">'+n+'</span></div>';}).join("");
     }catch(_){}
     try{
       const t = await fetch("/api/rack_telemetry?_="+Date.now()).then(r=>r.json());
@@ -2143,7 +2144,7 @@ async function renderSelectedJob(){
     }
     if(!__rtValues[modName]) __rtValues[modName] = {};
     grid.innerHTML = params.map((pm, idx) => {
-      const pname = pm.name || pm.id || ("param_" + idx);
+      const pname = pm.label || pm.name || pm.key || pm.title || pm.id || ("param_" + idx);
       const min = (pm.min !== undefined) ? Number(pm.min) : 0;
       const max = (pm.max !== undefined) ? Number(pm.max) : 1;
       const def = (pm.default !== undefined) ? Number(pm.default) : ((min + max) / 2);
@@ -2670,7 +2671,16 @@ class Handler(BaseHTTPRequestHandler):
             rt_dir.mkdir(parents=True, exist_ok=True)
             snap = rt_dir / "realtime_override.json"
             snap.write_text(json.dumps(body, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self._send_json(200, {"ok": True, "saved": str(snap)})
+            resp = {"ok": True, "saved": str(snap)}
+            if isinstance(body, dict) and body.get("action") == "save_preset":
+                pdir = rt_dir / "presets"
+                pdir.mkdir(parents=True, exist_ok=True)
+                import time as _t
+                mname = re.sub(r"[^A-Za-z0-9_-]", "_", str(body.get("module") or "module"))
+                pfile = pdir / f"{mname}_{int(_t.time())}.json"
+                pfile.write_text(json.dumps(body, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                resp["preset"] = str(pfile)
+            self._send_json(200, resp)
             return
         elif path == "/api/publish":
             body = getattr(self, "_cached_body", None) if isinstance(getattr(self, "_cached_body", None), dict) else self._read_json()
