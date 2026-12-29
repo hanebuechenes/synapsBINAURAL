@@ -419,6 +419,87 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
     box-shadow:inset 0 1px 0 rgba(56,189,248,.08);
   }
 
+
+  /* === Untere Blöcke im einheitlichen Rack-Stil === */
+  body.rack-ui .card,
+  body.rack-ui .panel,
+  body.rack-ui .box,
+  body.rack-ui section.card,
+  body.rack-ui .module-card,
+  body.rack-ui .mod-box {
+    background:linear-gradient(180deg,#0c131d 0%,#080d14 100%) !important;
+    border:1px solid #1e3046 !important;
+    border-radius:3px !important;
+    box-shadow:inset 0 1px 0 rgba(56,189,248,.09),0 2px 6px rgba(0,0,0,.35) !important;
+    padding:8px 10px !important;
+  }
+  body.rack-ui .card > h2,
+  body.rack-ui .card > h3,
+  body.rack-ui .panel > h2,
+  body.rack-ui .panel > h3,
+  body.rack-ui h2,
+  body.rack-ui h3 {
+    position:relative !important;
+    margin:0 0 8px 0 !important;
+    padding:0 0 5px 10px !important;
+    font-size:10.5px !important;
+    font-weight:700 !important;
+    letter-spacing:.09em !important;
+    text-transform:uppercase !important;
+    color:#7dd3fc !important;
+    border-bottom:1px solid #18273a !important;
+  }
+  body.rack-ui h2::before,
+  body.rack-ui h3::before {
+    content:"" !important;
+    position:absolute !important;
+    left:0 !important;
+    top:2px !important;
+    width:4px !important;
+    height:10px !important;
+    border-radius:1px !important;
+    background:#38bdf8 !important;
+    box-shadow:0 0 6px rgba(56,189,248,.55) !important;
+  }
+  body.rack-ui input[type="text"],
+  body.rack-ui input[type="number"],
+  body.rack-ui input[type="search"],
+  body.rack-ui select,
+  body.rack-ui textarea {
+    background:#060a10 !important;
+    color:#e2e8f0 !important;
+    border:1px solid #22354d !important;
+    border-radius:2px !important;
+    padding:3px 6px !important;
+    font-size:11px !important;
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.55) !important;
+  }
+  body.rack-ui input:focus,
+  body.rack-ui select:focus,
+  body.rack-ui textarea:focus {
+    outline:none !important;
+    border-color:#38bdf8 !important;
+    box-shadow:0 0 0 1px rgba(56,189,248,.35) !important;
+  }
+  body.rack-ui button {
+    background:linear-gradient(180deg,#152436 0%,#0d1724 100%) !important;
+    color:#dbeafe !important;
+    border:1px solid #2a4361 !important;
+    border-radius:2px !important;
+    font-size:10.5px !important;
+    letter-spacing:.03em !important;
+    transition:border-color .12s ease,background .12s ease !important;
+  }
+  body.rack-ui button:hover {
+    border-color:#38bdf8 !important;
+    background:linear-gradient(180deg,#1c324b 0%,#122133 100%) !important;
+  }
+  body.rack-ui .synaps-rack-badge {
+    border-radius:2px !important;
+    letter-spacing:.04em !important;
+    font-size:10px !important;
+  }
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
