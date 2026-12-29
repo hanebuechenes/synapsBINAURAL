@@ -257,6 +257,16 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
 .out-actions button.del{border-color:#7a313b;background:#331419;color:#ffadb8}
 .out-actions button.warn{border-color:#9a6700;background:#332200;color:#ffd27d}
 
+
+  .synaps-help-tip{
+    position:fixed;z-index:99999;max-width:340px;padding:8px 10px;
+    background:#0b1220;color:#e6eefc;border:1px solid #3b82f6;border-radius:6px;
+    font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;
+    box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none;display:none;
+  }
+  .synaps-help-tip strong{color:#93c5fd;display:block;margin-bottom:2px;font-size:11px;text-transform:uppercase;}
+  [data-help]{outline-offset:1px;}
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
