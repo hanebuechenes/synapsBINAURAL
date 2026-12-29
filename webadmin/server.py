@@ -3099,6 +3099,103 @@ async function renderSelectedJob(){
   setTimeout(() => { synapsRefreshRenderJobSelect(); synapsWireJobSyncHooks(); }, 750);
   setTimeout(() => { synapsRefreshRenderJobSelect(); synapsWireJobSyncHooks(); }, 2200);
 
+
+  async function synapsSetupShopSyncAndMail(){
+    // NFS-Export-Button entfernen/verbergen
+    for(const b of Array.from(document.querySelectorAll("button"))){
+      if(/nfs\s*sync/i.test((b.textContent || "").trim())){
+        b.style.display = "none";
+      }
+    }
+
+    const rBody = document.getElementById("synaps_render_body");
+    if(rBody && !document.getElementById("synaps_shop_sync_bar")){
+      const bar = document.createElement("div");
+      bar.id = "synaps_shop_sync_bar";
+      bar.className = "synaps-subbar";
+      bar.innerHTML =
+        '<span class="synaps-subbar-label">Shop-Sync</span>' +
+        '<select id="shop_pkg_sel" style="min-width:210px;"></select>' +
+        '<button type="button" id="shop_sync_btn">Auf Shop syncen</button>' +
+        '<span id="shop_sync_status" class="synaps-rack-badge">idle</span>';
+      rBody.appendChild(bar);
+
+      // Pakete aus ./waves-Output-Liste ziehen
+      const sel = document.getElementById("shop_pkg_sel");
+      const names = new Set(["synapsBINAURAL_02", "synapsBINAURAL_03", "bnr_dual_fx_01", "delta_tiefenstrom_60m"]);
+      document.querySelectorAll("#synaps_files_local_rack *").forEach(el => {
+        const t = (el.textContent || "").trim();
+        const m = t.match(/\b(synapsBINAURAL_\d+|bnr_dual_fx_\d+|delta_tiefenstrom_\w+)\b/);
+        if(m && el.children.length === 0) names.add(m[1]);
+      });
+      sel.innerHTML = Array.from(names).sort().map(n => '<option value="' + n + '">' + n + '</option>').join("");
+
+      document.getElementById("shop_sync_btn").addEventListener("click", async () => {
+        const pkg = sel.value;
+        const st = document.getElementById("shop_sync_status");
+        const pre = document.getElementById("synaps_dock_pre");
+        if(!pkg) return;
+        st.textContent = "syncing"; st.className = "synaps-rack-badge";
+        if(pre){ pre.textContent += "[shop-sync] Starte " + pkg + "...\n"; pre.scrollTop = pre.scrollHeight; }
+        try{
+          const r = await fetch("/api/publish_release", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body: JSON.stringify({package: pkg})
+          }).then(x => x.json());
+          st.textContent = r.ok ? "synced" : ("err:" + (r.rc ?? "?"));
+          st.className = "synaps-rack-badge " + (r.ok ? "ok" : "warn");
+          if(pre){ pre.textContent += (r.output || JSON.stringify(r)) + "\n"; pre.scrollTop = pre.scrollHeight; }
+          if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
+        }catch(e){
+          st.textContent = "err"; st.className = "synaps-rack-badge warn";
+          if(pre){ pre.textContent += "[shop-sync] Fehler: " + e.message + "\n"; }
+        }
+      });
+    }
+
+    // _archive-Toggle im Mail-Rack ergänzen
+    const mRack = document.getElementById("synaps_files_mail_rack");
+    if(mRack && !document.getElementById("synaps_mail_arch_toggle")){
+      const h4 = mRack.querySelector("h4");
+      if(h4){
+        const lbl = document.createElement("label");
+        lbl.style.cssText = "font-size:10px;color:#94a3b8;display:inline-flex;align-items:center;gap:4px;margin-left:auto;margin-right:6px;cursor:pointer;";
+        lbl.innerHTML = '<input type="checkbox" id="synaps_mail_arch_toggle"> + _archive';
+        h4.insertBefore(lbl, document.getElementById("synaps_mail_refresh_btn") || null);
+        lbl.querySelector("input").addEventListener("change", () => {
+          if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
+        });
+      }
+    }
+  }
+
+  const _origMailRender = typeof synapsRenderMailDirect === "function" ? synapsRenderMailDirect : null;
+  if(_origMailRender){
+    window.synapsRenderMailDirect = async function(){
+      const inc = document.getElementById("synaps_mail_arch_toggle")?.checked ? "1" : "0";
+      const mBody = document.getElementById("synaps_files_mail_body");
+      if(!mBody) return;
+      try{
+        const mr = await fetch("/api/mail_releases?include_archive=" + inc + "&_=" + Date.now()).then(x => x.json());
+        const rows = Array.isArray(mr.packages) ? mr.packages : (Array.isArray(mr.files) ? mr.files : []);
+        const dirTxt = mr.dir || "/srv/synapslabs/releases";
+        mBody.innerHTML =
+          '<div class="synaps-mail-meta" style="margin-bottom:6px;">' + dirTxt + ' · ' + rows.length + ' Dateien</div>' +
+          rows.map(it => {
+            const nm = it.name || String(it);
+            const sz = typeof synapsFormatBytes === "function" ? synapsFormatBytes(it.size_bytes ?? it.size) : "";
+            const ts = typeof synapsFormatTs === "function" ? synapsFormatTs(it.mtime) : "";
+            const meta = [sz, ts].filter(Boolean).join(" · ");
+            return '<div class="synaps-mail-row"><span class="synaps-mail-name">' + nm + '</span><span class="synaps-mail-meta">' + meta + '</span><span class="synaps-rack-badge ok">mail</span></div>';
+          }).join("");
+      }catch(e){
+        mBody.innerHTML = '<div style="font-size:11px;color:#f87171;">Mail-Abruf fehlgeschlagen: ' + e.message + '</div>';
+      }
+    };
+  }
+
+  setTimeout(() => { synapsSetupShopSyncAndMail(); if(window.synapsRenderMailDirect) window.synapsRenderMailDirect(); }, 800);
+
   rtLoadModules();
 
   rtLoadModules();
@@ -3581,6 +3678,17 @@ class Handler(BaseHTTPRequestHandler):
                 "lines": lines,
             })
             return
+        elif path == "/api/publish_release":
+        el    import subprocess as _sp, re as _re
+        el    pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str((body or {}).get("package") or ""))
+        el    if not pkg:
+        el        self._send_json(400, {"ok": False, "error": "missing package"}); return
+        el    script = Path("/opt/synapsBINAURAL/bin/publish_release.sh")
+        el    if not script.exists():
+        el        self._send_json(500, {"ok": False, "error": "publish_release.sh missing"}); return
+        el    proc = _sp.Popen(["/bin/bash", str(script), pkg], stdout=_sp.PIPE, stderr=_sp.STDOUT, text=True)
+        el    out, _ = proc.communicate(timeout=180)
+        el    self._send_json(200 if proc.returncode == 0 else 500, {"ok": proc.returncode == 0, "rc": proc.returncode, "package": pkg, "output": (out or "")[-4000:]}); return
         elif path == "/api/job_file":
             import re as _re
             jdir = Path("/opt/synapsBINAURAL/jobs")
@@ -3597,6 +3705,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, "name": safe, "content": fp.read_text(encoding="utf-8")})
                 return
             files = sorted([f.name for f in jdir.glob("*.json")])
+            inc_arch = (qs.get("include_archive") or ["0"])[0] in ("1", "true", "yes")
+            if inc_arch:
+                try:
+                    aout = _sp.check_output(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "159.69.192.3", "ls -la /srv/synapslabs/releases/_archive 2>/dev/null || true"], text=True, timeout=6)
+                    for line in aout.splitlines():
+                        parts = line.split()
+                        if len(parts) >= 6 and not line.startswith("total") and parts[-1] not in (".", ".."):
+                            files.append({"name": "_archive/" + parts[-1], "size": parts[4], "mtime": " ".join(parts[5:7])[:16]})
+                except Exception:
+                    pass
             self._send_json(200, {"ok": True, "files": files})
             return
         elif path == "/api/mail_releases":
