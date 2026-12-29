@@ -3134,7 +3134,11 @@ async function renderSelectedJob(){
 
       // Pakete aus ./waves-Output-Liste ziehen
       const sel = document.getElementById("shop_pkg_sel");
-      const names = new Set(["synapsBINAURAL_02", "synapsBINAURAL_03", "bnr_dual_fx_01", "delta_tiefenstrom_60m"]);
+      const names = new Set();
+      try{
+        const pd = await fetch("/api/wave_packages?_=" + Date.now()).then(r => r.json());
+        if(Array.isArray(pd.packages)) pd.packages.forEach(n => n && names.add(n));
+      }catch(_){}
       document.querySelectorAll("#synaps_files_local_rack *").forEach(el => {
         const t = (el.textContent || "").trim();
         const m = t.match(/\b(synapsBINAURAL_\d+|bnr_dual_fx_\d+|delta_tiefenstrom_\w+)\b/);
@@ -3331,6 +3335,66 @@ async function renderSelectedJob(){
 
   setTimeout(() => { synapsSetupShopSyncAndMail(); synapsPollJobStatus(); }, 800);
   setInterval(synapsPollJobStatus, 3000);
+
+
+  function synapsFmtSize(v){
+    if(v === undefined || v === null || v === "") return "";
+    if(typeof synapsFormatBytes === "function"){
+      const n = Number(v);
+      if(!Number.isNaN(n)) return synapsFormatBytes(n);
+    }
+    return String(v);
+  }
+  function synapsFmtTime(v){
+    if(v === undefined || v === null || v === "") return "";
+    if(typeof synapsFormatTs === "function"){
+      const n = Number(v);
+      if(!Number.isNaN(n)) return synapsFormatTs(n);
+    }
+    return String(v);
+  }
+  async function synapsRenderMailDirect(){
+    const mBody = document.getElementById("synaps_files_mail_body");
+    const mRack = document.getElementById("synaps_files_mail_rack");
+    if(!mBody) return;
+    if(mRack && !document.getElementById("synaps_mail_refresh_btn")){
+      const h4 = mRack.querySelector("h4");
+      if(h4){
+        const btn = document.createElement("button");
+        btn.id = "synaps_mail_refresh_btn";
+        btn.type = "button";
+        btn.textContent = "Mail prüfen";
+        btn.addEventListener("click", () => synapsRenderMailDirect());
+        h4.appendChild(btn);
+      }
+    }
+    const inc = document.getElementById("synaps_mail_arch_toggle")?.checked ? "1" : "0";
+    try{
+      const mr = await fetch("/api/mail_releases?include_archive=" + inc + "&_=" + Date.now()).then(r => r.json());
+      const rows = Array.isArray(mr.packages) ? mr.packages : (Array.isArray(mr.files) ? mr.files : (Array.isArray(mr.releases) ? mr.releases : []));
+      const dirTxt = mr.dir || "/srv/synapslabs/releases";
+      if(!rows.length){
+        mBody.innerHTML = '<div style="font-size:11px;color:#f87171;">Keine Pakete in ' + dirTxt + ' gefunden.</div>';
+        return;
+      }
+      mBody.innerHTML =
+        '<div class="synaps-mail-meta" style="margin-bottom:6px;">' + dirTxt + ' · ' + rows.length + ' Dateien</div>' +
+        rows.map(it => {
+          const nm = it.name || String(it);
+          const sz = synapsFmtSize(it.size_bytes ?? it.size);
+          const ts = synapsFmtTime(it.mtime);
+          const meta = [sz, ts].filter(Boolean).join(" · ");
+          const isArch = nm.startsWith("_archive/");
+          const badgeCls = isArch ? "synaps-rack-badge" : "synaps-rack-badge ok";
+          const badgeTxt = isArch ? "archive" : "mail";
+          return '<div class="synaps-mail-row"><span class="synaps-mail-name">' + nm + '</span><span class="synaps-mail-meta">' + meta + '</span><span class="' + badgeCls + '">' + badgeTxt + '</span></div>';
+        }).join("");
+    }catch(e){
+      mBody.innerHTML = '<div style="font-size:11px;color:#f87171;">Mail-Abruf fehlgeschlagen: ' + e.message + '</div>';
+    }
+  }
+  window.synapsRenderMailDirect = synapsRenderMailDirect;
+  setTimeout(() => { synapsSetupShopSyncAndMail(); synapsRenderMailDirect(); }, 600);
 
   rtLoadModules();
 
@@ -3807,6 +3871,24 @@ class Handler(BaseHTTPRequestHandler):
                 "last_done": last_done,
                 "ts": _dt.datetime.now().strftime("%H:%M:%S"),
             })
+            return
+        elif path == "/api/wave_packages":
+            wdir = Path("/opt/synapsBINAURAL/waves")
+            pkgs = set()
+            if wdir.is_dir():
+                for child in wdir.iterdir():
+                    if child.is_dir() and not child.name.startswith("."):
+                        pkgs.add(child.name)
+                for f in wdir.rglob("*"):
+                    if f.is_file() and f.suffix in (".flac", ".mp3", ".wav", ".zip", ".json"):
+                        stem = f.name
+                        for sfx in ("_demo_60s.mp3", "_manifest.json", "_preview.wav", "_master.flac", ".zip", ".json"):
+                            if stem.endswith(sfx):
+                                stem = stem[:-len(sfx)]
+                                break
+                        if stem:
+                            pkgs.add(stem.split("/")[0])
+            self._send_json(200, {"ok": True, "packages": sorted(pkgs)})
             return
         elif path == "/api/rack_telemetry":
             import socket, subprocess as _sp
