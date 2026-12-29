@@ -4321,8 +4321,11 @@ class Handler(BaseHTTPRequestHandler):
                 cmd = ["su", "-", "postgres", "-c", f"psql -d synaps_brain -t -A -c {sql!r}"]
                 out = _sp.check_output(cmd, text=True, stderr=_sp.DEVNULL, timeout=5)
                 for line in out.splitlines():
-                    s = line.strip().lower().replace("_", "-")
-                    if s:
+                    clean = _re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
+                    if not clean or clean.startswith("==>") or " " in clean:
+                        continue
+                    s = clean.lower().replace("_", "-")
+                    if _re.fullmatch(r"[a-z0-9-]+", s):
                         slugs.add(s)
                 source = "postgres"
             except Exception:
