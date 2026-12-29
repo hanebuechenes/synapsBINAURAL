@@ -267,6 +267,53 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
   .synaps-help-tip strong{color:#93c5fd;display:block;margin-bottom:2px;font-size:11px;text-transform:uppercase;}
   [data-help]{outline-offset:1px;}
 
+
+  /* synapsDSP-inspiriertes Rack-Theme & resizable Log */
+  :root{
+    --rack-bg:#080b10;--rack-panel:#0d131c;--rack-panel-2:#121924;
+    --rack-line:#223044;--rack-txt:#dce6f2;--rack-mut:#7e93ad;
+    --rack-acc:#38bdf8;--rack-ok:#22c55e;--rack-warn:#f59e0b;--rack-err:#ef4444;
+  }
+  body.rack-mode{background:var(--rack-bg);color:var(--rack-txt);}
+  body.rack-mode .card{background:var(--rack-panel);border-color:var(--rack-line);border-radius:6px;padding:10px;}
+  .synaps-rack-bar{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+    gap:10px;margin:10px 0 14px;
+  }
+  .synaps-rack-box{
+    background:var(--rack-panel);border:1px solid var(--rack-line);border-radius:6px;padding:10px;
+  }
+  .synaps-rack-box h4{
+    margin:0 0 8px;font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:var(--rack-acc);
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .synaps-kv{display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:3px 0;border-bottom:1px solid rgba(34,48,68,.55);}
+  .synaps-kv:last-child{border-bottom:0;}
+  .synaps-pill{padding:1px 6px;border-radius:4px;font-size:10px;border:1px solid var(--rack-line);background:var(--rack-panel-2);}
+  .synaps-pill.ok{color:var(--rack-ok);border-color:rgba(34,197,94,.45);}
+  .synaps-pill.warn{color:var(--rack-warn);border-color:rgba(245,158,11,.45);}
+  .synaps-list-scroll{max-height:190px;overflow:auto;font-size:11px;}
+  .synaps-list-row{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 2px;border-bottom:1px solid rgba(34,48,68,.45);}
+  .synaps-list-row button{padding:2px 6px;font-size:10px;}
+  .synaps-log-dock{
+    position:fixed;left:0;right:0;bottom:0;z-index:9990;
+    background:#070a0f;border-top:1px solid #2b3c54;box-shadow:0 -8px 24px rgba(0,0,0,.6);
+  }
+  .synaps-log-resizer{
+    height:7px;cursor:ns-resize;background:linear-gradient(90deg,#182436,#38bdf8 50%,#182436);
+    opacity:.7;
+  }
+  .synaps-log-resizer:hover{opacity:1;}
+  .synaps-log-head{
+    display:flex;justify-content:space-between;align-items:center;gap:8px;
+    padding:5px 10px;background:#0c121b;border-bottom:1px solid #1e2b3d;font-size:11px;
+  }
+  .synaps-log-body{
+    height:150px;overflow:auto;padding:8px 10px;margin:0;
+    font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c7d5e6;white-space:pre-wrap;
+  }
+  body.rack-has-dock{padding-bottom:210px;}
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
@@ -1995,6 +2042,25 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(chunk)
             return
 
+        elif path == "/api/rack_tensors":
+            tdir = Path("/opt/synapsBINAURAL/tensors")
+            tdir.mkdir(parents=True, exist_ok=True)
+            tensors = []
+            for tf in sorted(tdir.glob("*.json"))[-30:]:
+                try:
+                    obj = json.loads(tf.read_text(encoding="utf-8"))
+                    tensors.append({"name": tf.name, "shape": obj.get("shape", ""), "size": f"{tf.stat().st_size}B"})
+                except Exception:
+                    tensors.append({"name": tf.name, "shape": "invalid", "size": f"{tf.stat().st_size}B"})
+            # Shop-Upload-Route im Code prüfen
+            has_publish = '"/api/publish"' in src
+            shop_diag = "publish-route ok (check tunnel/mail)" if has_publish else "publish-route missing"
+            brain_summary = [
+                f"tensor_files={len(tensors)}",
+                f"jobs_dir={_jobs_dir()}",
+            ]
+            self._json(200, {"ok": True, "tensors": tensors, "shop_ok": has_publish, "shop_diag": shop_diag, "brain_summary": brain_summary})
+            return
         elif path == "/api/mail_releases":
             pkgs = []
             try:
@@ -2143,6 +2209,25 @@ class Handler(BaseHTTPRequestHandler):
                     {"kind": "dsp", "module": "magnetband", "gain_db": -12.5, "pan": 0.08, "mod_depth": 0.2, "mod_rate": 0.035, "smooth_s": 120, "seed_offset": 303},
                 ]
             self._send_json(200, {"ok": True, "filename": fname, "job": job})
+            return
+        elif path == "/api/rack_tensors":
+            body = getattr(self, "_cached_body", None) if isinstance(getattr(self, "_cached_body", None), dict) else self._read_json()
+            tdir = Path("/opt/synapsBINAURAL/tensors")
+            tdir.mkdir(parents=True, exist_ok=True)
+            seed = int(body.get("seed") or 42091)
+            mood = str(body.get("mood") or "theta_drift")
+            job = body.get("job") if isinstance(body.get("job"), dict) else {}
+            mods = job.get("modules") if isinstance(job.get("modules"), list) else []
+            vec = [
+                float(seed % 100000) / 100000.0,
+                float(len(mods)) / 12.0,
+                float(len(job.get("beat_ramp") or [])) / 16.0,
+                float((job.get("binaural_morph") or {}).get("depth") or 0.25),
+            ]
+            fname = f"tensor_{mood}_{seed}.json"
+            payload = {"name": fname, "mood": mood, "seed": seed, "shape": [1, len(vec)], "vector": vec}
+            (tdir / fname).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            self._json(200, {"ok": True, "saved": fname, "shape": payload["shape"]})
             return
         elif path == "/api/publish":
             body = getattr(self, "_cached_body", None) if isinstance(getattr(self, "_cached_body", None), dict) else self._read_json()
