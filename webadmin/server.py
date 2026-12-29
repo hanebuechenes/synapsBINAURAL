@@ -2503,8 +2503,8 @@ async function renderSelectedJob(){
     }
   }
 
-  setTimeout(synapsSplitBlocks, 150);
-  setTimeout(synapsSplitBlocks, 900);
+  // disabled legacy split
+  // disabled legacy split
   setTimeout(synapsFillMailRack, 350);
   setTimeout(synapsFillMailRack, 1800);
 
@@ -2535,9 +2535,127 @@ async function renderSelectedJob(){
       [sel, ...btns, inp].filter(Boolean).forEach(n => ioBar.appendChild(n));
     }
   }
-  setTimeout(synapsRehomeControls, 450);
-  setTimeout(synapsRehomeControls, 1600);
+  // disabled legacy rehome
+  // disabled legacy rehome
 
+
+
+  function synapsBuildCleanRacks(){
+    const rtRack = document.getElementById("synaps_rt_rack");
+    const dock = document.getElementById("synaps_dock");
+    if(!rtRack || !rtRack.parentNode) return;
+
+    // Alte Split-Container leeren/neu aufbauen
+    let jobRack = document.getElementById("synaps_job_mgr_rack");
+    if(!jobRack){
+      jobRack = document.createElement("div");
+      jobRack.id = "synaps_job_mgr_rack";
+      jobRack.className = "synaps-rack-card";
+      jobRack.style.margin = "0 0 8px 0";
+      jobRack.innerHTML =
+        '<h4><span>Job-Dateien · Laden, Speichern &amp; Umbenennen</span><span id="job_mgr_status" class="synaps-rack-badge">ready</span></h4>' +
+        '<div class="synaps-subbar">' +
+          '<select id="job_mgr_sel" style="min-width:240px;"></select>' +
+          '<button type="button" id="job_mgr_load">Laden</button>' +
+          '<input type="text" id="job_mgr_name" placeholder="neuer_name.job.json" style="min-width:220px;">' +
+          '<button type="button" id="job_mgr_save">Speichern</button>' +
+          '<button type="button" id="job_mgr_rename">Umbenennen</button>' +
+        '</div>' +
+        '<textarea id="job_mgr_editor" rows="5" style="width:100%;font-family:monospace;font-size:11px;" placeholder="{ ... }"></textarea>';
+      rtRack.insertAdjacentElement("afterend", jobRack);
+    }
+
+    let renderRack = document.getElementById("synaps_render_rack");
+    if(!renderRack && dock && dock.parentNode){
+      renderRack = document.createElement("div");
+      renderRack.id = "synaps_render_rack";
+      renderRack.className = "synaps-rack-card";
+      renderRack.style.margin = "0 0 8px 0";
+      renderRack.innerHTML = '<h4><span>Rendering &amp; Publish</span></h4><div id="synaps_render_body" class="synaps-subbar"></div>';
+      dock.parentNode.insertBefore(renderRack, dock);
+    }
+
+    // Alle Render/Sync/Generieren-Buttons in den Render-Block holen
+    const rBody = document.getElementById("synaps_render_body");
+    if(rBody){
+      const targets = Array.from(document.querySelectorAll("button,select,input")).filter(el => {
+        if(el.closest("#synaps_job_mgr_rack,#synaps_rt_rack,#synaps_dock")) return false;
+        const t = (el.textContent || "").trim();
+        return /^(test\/render flac|render \+ 60s mp3.*|job rendern|job generieren & laden|sync\s*->\s*db & dl)$/i.test(t);
+      });
+      targets.forEach(el => {
+        const host = el.closest(".row,.bar,.actions,div") || el;
+        if(host && host.childElementCount <= 8 && !host.id.startsWith("synaps_") && host.offsetHeight < 90){
+          rBody.appendChild(host);
+        } else {
+          rBody.appendChild(el);
+        }
+      });
+    }
+
+    // Verwaiste leere Legacy-Split-Racks ausblenden
+    ["synaps_profile_rack"].forEach(id => {
+      const el = document.getElementById(id);
+      if(el) el.style.display = "none";
+    });
+  }
+
+  async function jobMgrRefresh(selectName){
+    const sel = document.getElementById("job_mgr_sel");
+    if(!sel) return;
+    const d = await fetch("/api/job_file?_=" + Date.now()).then(r => r.json()).catch(()=>({files:[]}));
+    const files = d.files || [];
+    sel.innerHTML = files.map(f => '<option value="' + f + '">' + f + '</option>').join("");
+    if(selectName && files.includes(selectName)) sel.value = selectName;
+    if(sel.value && !document.getElementById("job_mgr_name").value){
+      document.getElementById("job_mgr_name").value = sel.value;
+    }
+  }
+
+  function bindJobMgr(){
+    const sel = document.getElementById("job_mgr_sel");
+    const nameInp = document.getElementById("job_mgr_name");
+    const ed = document.getElementById("job_mgr_editor");
+    const st = document.getElementById("job_mgr_status");
+    if(!sel || sel.dataset.bound) return;
+    sel.dataset.bound = "1";
+
+    sel.addEventListener("change", () => { if(nameInp) nameInp.value = sel.value; });
+
+    document.getElementById("job_mgr_load").addEventListener("click", async () => {
+      if(!sel.value) return;
+      const d = await fetch("/api/job_file?name=" + encodeURIComponent(sel.value)).then(r => r.json());
+      if(d.ok && ed){ ed.value = d.content || ""; if(nameInp) nameInp.value = d.name; st.textContent = "loaded"; st.className = "synaps-rack-badge ok"; }
+    });
+
+    document.getElementById("job_mgr_save").addEventListener("click", async () => {
+      const target = (nameInp && nameInp.value.trim()) || sel.value;
+      if(!target || !ed) return;
+      const d = await fetch("/api/job_file", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({action:"save", name:target, content:ed.value})
+      }).then(r => r.json());
+      st.textContent = d.ok ? "saved" : "err";
+      st.className = "synaps-rack-badge " + (d.ok ? "ok" : "warn");
+      jobMgrRefresh(d.saved || target);
+    });
+
+    document.getElementById("job_mgr_rename").addEventListener("click", async () => {
+      const oldName = sel.value;
+      const newName = nameInp && nameInp.value.trim();
+      if(!oldName || !newName || oldName === newName) return;
+      const d = await fetch("/api/job_file", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({action:"rename", name:oldName, new_name:newName})
+      }).then(r => r.json());
+      st.textContent = d.ok ? "renamed" : "err";
+      st.className = "synaps-rack-badge " + (d.ok ? "ok" : "warn");
+      jobMgrRefresh(d.renamed || newName);
+    });
+  }
+
+  setTimeout(() => { synapsBuildCleanRacks(); bindJobMgr(); jobMgrRefresh(); synapsFillMailRack(); }, 300);
+  setTimeout(() => { synapsBuildCleanRacks(); bindJobMgr(); synapsFillMailRack(); }, 1500);
 
   rtLoadModules();
 
@@ -2633,8 +2751,8 @@ async function renderSelectedJob(){
       outCard.style.display = "none";
     }
   }
-  setTimeout(synapsSplitBlocks, 150);
-  setTimeout(synapsSplitBlocks, 900);
+  // disabled legacy split
+  // disabled legacy split
 
   async function synapsFillMailRack(){
     const mRack = document.getElementById("synaps_files_mail_rack");
@@ -3020,6 +3138,24 @@ class Handler(BaseHTTPRequestHandler):
                 "files": files,
                 "lines": lines,
             })
+            return
+        elif path == "/api/job_file":
+            import re as _re
+            jdir = Path("/opt/synapsBINAURAL/jobs")
+            jdir.mkdir(parents=True, exist_ok=True)
+            name = (qs.get("name") or [""])[0]
+            if name:
+                safe = _re.sub(r"[^A-Za-z0-9._-]", "_", Path(name).name)
+                if not safe.endswith(".json"):
+                    safe += ".json"
+                fp = jdir / safe
+                if not fp.exists():
+                    self._send_json(404, {"ok": False, "error": "not found"})
+                    return
+                self._send_json(200, {"ok": True, "name": safe, "content": fp.read_text(encoding="utf-8")})
+                return
+            files = sorted([f.name for f in jdir.glob("*.json")])
+            self._send_json(200, {"ok": True, "files": files})
             return
         elif path == "/api/mail_releases":
             pkgs = []
