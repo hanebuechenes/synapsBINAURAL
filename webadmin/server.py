@@ -1352,7 +1352,7 @@ function renderOutputs(){
           <div class="out-group-sub">${files.length} Dateien · ${fmtBytes(gBytes)} · ${dt}</div>
         </div>
         <div class="out-actions">
-          ${isReleaseIdInShop(rid)
+          ${(window.isReleaseIdInShop ? window.isReleaseIdInShop(rid) : isReleaseIdInShop(rid))
             ? '<span class="out-badge ok">Im Shop</span>'
             : `<span class="out-badge unsync">Nicht im Shop</span><button class="del" type="button" onclick='deletePackageGroup(${JSON.stringify(rid)}, ${JSON.stringify(files.map(x=>x.name))})'>Paket löschen</button>`}
 
@@ -3747,26 +3747,39 @@ async function renderSelectedJob(){
   let synapsPublishPollTimer = null;
   let synapsPublishOffset = 0;
 
+  function synapsNormPkgId(v){
+    return String(v || "").trim().toLowerCase().replace(/_/g, "-");
+  }
+  window.__synapsShopSet = window.__synapsShopSet || new Set();
+  if(typeof window.isReleaseIdInShop !== "function"){
+    window.isReleaseIdInShop = function(rid){
+      return window.__synapsShopSet.has(synapsNormPkgId(rid));
+    };
+  }
+
   async function synapsRefreshShopBadges(){
     try{
       const resp = await fetch("/api/shop_packages", { cache: "no-store" });
       if(!resp.ok) return;
       const data = await resp.json();
-      const set = new Set((data.packages || []).map(x => String(x).toLowerCase().replace(/_/g, "-")));
+      const pkgs = Array.isArray(data.packages) ? data.packages : [];
+      const set = new Set(pkgs.map(synapsNormPkgId).filter(Boolean));
       if(!set.size) return;
+      window.__synapsShopSet = set;
 
-      document.querySelectorAll("[data-pkg], [data-package], .wave-pkg-card, .pkg-row, tr, li, div").forEach(el => {
+      document.querySelectorAll(".out-group, [data-pkg], [data-package], .wave-pkg-card, .pkg-row, tr, li, div").forEach(el => {
         const rawPkg = el.dataset?.pkg || el.dataset?.package || "";
-        const txt = rawPkg || (el.firstElementChild?.textContent || "");
-        const m = txt.match(/(synapsBINAURAL_[A-Za-z0-9_-]+|delta_tiefenstrom_[A-Za-z0-9_-]+|bnr_dual_fx_[A-Za-z0-9_-]+)/i);
+        const titleEl = el.querySelector?.(".out-group-title");
+        const txt = rawPkg || (titleEl?.textContent || el.firstElementChild?.textContent || "");
+        const m = txt.match(/(synapsBINAURAL_[A-Za-z0-9_-]+|delta_tiefenstrom_[A-Za-z0-9_-]+|bnr_dual_fx_[A-Za-z0-9_-]+|deep-techno-rms-p02|synapsesp-starter-pack)/i);
         if(!m) return;
-        const norm = m[1].toLowerCase().replace(/_/g, "-");
+        const norm = synapsNormPkgId(m[1]);
         if(!set.has(norm)) return;
-        el.querySelectorAll("span, button, .badge, .synaps-rack-badge").forEach(b => {
+        el.querySelectorAll("span, button, .badge, .out-badge, .synaps-rack-badge").forEach(b => {
           const t = (b.textContent || "").trim().toLowerCase();
           if(t === "nicht im shop" || t === "not in shop"){
-            b.textContent = "In Shop";
-            b.classList.remove("warn");
+            b.textContent = "Im Shop";
+            b.classList.remove("warn", "unsync");
             b.classList.add("ok");
           }
         });
