@@ -3880,15 +3880,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200 if proc.returncode == 0 else 500, {"ok": proc.returncode == 0, "rc": proc.returncode, "package": pkg, "output": (out_txt or "")[-4000:]}); return
         elif path == "/api/job_status":
             import subprocess as _sp, re as _re
-        el    pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str((body or {}).get("package") or ""))
-        el    if not pkg:
-        el        self._send_json(400, {"ok": False, "error": "missing package"}); return
-        el    script = Path("/opt/synapsBINAURAL/bin/publish_release.sh")
-        el    if not script.exists():
-        el        self._send_json(500, {"ok": False, "error": "publish_release.sh missing"}); return
-        el    proc = _sp.Popen(["/bin/bash", str(script), pkg], stdout=_sp.PIPE, stderr=_sp.STDOUT, text=True)
-        el    out, _ = proc.communicate(timeout=180)
-        el    self._send_json(200 if proc.returncode == 0 else 500, {"ok": proc.returncode == 0, "rc": proc.returncode, "package": pkg, "output": (out or "")[-4000:]}); return
+            import datetime as _dt
+            self._send_json(200, {"ok": True, "running": False, "active": [], "ts": _dt.datetime.now().strftime("%H:%M:%S")}); return
         elif path == "/api/job_file":
             import re as _re
             jdir = Path("/opt/synapsBINAURAL/jobs")
