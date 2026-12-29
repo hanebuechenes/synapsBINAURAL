@@ -2999,6 +2999,106 @@ async function renderSelectedJob(){
   setTimeout(() => { synapsRestoreRenderJobAction(); synapsRenderMailDirect(); }, 500);
   setTimeout(() => { synapsRestoreRenderJobAction(); synapsRenderMailDirect(); }, 1800);
 
+
+  async function synapsRefreshRenderJobSelect(preferName){
+    const rBody = document.getElementById("synaps_render_body");
+    if(!rBody) return;
+    let rSel = document.getElementById("render_job_sel");
+    if(!rSel){
+      rSel = document.createElement("select");
+      rSel.id = "render_job_sel";
+      rSel.title = "Render-Jobs aus jobs/*.json";
+      rSel.style.minWidth = "220px";
+      rBody.insertBefore(rSel, rBody.firstChild);
+    }
+    let btnCur = document.getElementById("render_current_job_btn");
+    if(!btnCur){
+      btnCur = document.createElement("button");
+      btnCur.id = "render_current_job_btn";
+      btnCur.type = "button";
+      btnCur.textContent = "Aktuellen Job rendern";
+      rSel.insertAdjacentElement("afterend", btnCur);
+      btnCur.addEventListener("click", () => {
+        const nameInp = document.getElementById("job_mgr_name");
+        const mgrSel = document.getElementById("job_mgr_sel");
+        const target = (nameInp && nameInp.value.trim()) || (rSel && rSel.value) || (mgrSel && mgrSel.value) || "";
+        if(!target) return;
+        const legacySel = Array.from(document.querySelectorAll("select")).find(
+          s => s !== rSel && s !== mgrSel && /job/i.test(s.id || s.name || "")
+        );
+        if(legacySel && Array.from(legacySel.options).some(o => o.value === target)){
+          legacySel.value = target;
+          legacySel.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        const origRender = Array.from(document.querySelectorAll("button")).find(
+          b => b !== btnCur && /^job\s*rendern$/i.test((b.textContent || "").trim())
+        );
+        const pre = document.getElementById("synaps_dock_pre");
+        if(pre){
+          pre.textContent += "[render-current] Starte Job: " + target + "\n";
+          pre.scrollTop = pre.scrollHeight;
+        }
+        if(origRender){
+          origRender.dataset.jobMgrTarget = target;
+          origRender.click();
+        }
+      });
+    }
+
+    try{
+      const d = await fetch("/api/job_file?_=" + Date.now()).then(r => r.json());
+      const files = Array.isArray(d.files) ? d.files : [];
+      const curName = preferName || (document.getElementById("job_mgr_name")?.value || "").trim() || rSel.value;
+      rSel.innerHTML = '<option value="">-- Render-Job (' + files.length + ') --</option>' +
+        files.map(f => '<option value="' + f + '">' + f + '</option>').join("");
+      if(curName && files.includes(curName)) rSel.value = curName;
+    }catch(_){}
+  }
+
+  function synapsWireJobSyncHooks(){
+    const saveBtn = document.getElementById("job_mgr_save");
+    const renBtn  = document.getElementById("job_mgr_rename");
+    const rSel    = document.getElementById("render_job_sel");
+    if(saveBtn && !saveBtn.dataset.rjHook){
+      saveBtn.dataset.rjHook = "1";
+      saveBtn.addEventListener("click", () => {
+        const nm = (document.getElementById("job_mgr_name")?.value || "").trim();
+        setTimeout(() => synapsRefreshRenderJobSelect(nm), 400);
+      });
+    }
+    if(renBtn && !renBtn.dataset.rjHook){
+      renBtn.dataset.rjHook = "1";
+      renBtn.addEventListener("click", () => {
+        const nm = (document.getElementById("job_mgr_name")?.value || "").trim();
+        setTimeout(() => synapsRefreshRenderJobSelect(nm), 400);
+      });
+    }
+    if(rSel && !rSel.dataset.rjHook){
+      rSel.dataset.rjHook = "1";
+      rSel.addEventListener("change", () => {
+        if(!rSel.value) return;
+        const mgrSel = document.getElementById("job_mgr_sel");
+        const nameInp = document.getElementById("job_mgr_name");
+        if(mgrSel && Array.from(mgrSel.options).some(o => o.value === rSel.value)){
+          mgrSel.value = rSel.value;
+        }
+        if(nameInp) nameInp.value = rSel.value;
+      });
+    }
+    const genBtn = Array.from(document.querySelectorAll("button")).find(
+      b => /job\s*generieren/i.test((b.textContent || "").trim())
+    );
+    if(genBtn && !genBtn.dataset.rjHook){
+      genBtn.dataset.rjHook = "1";
+      genBtn.addEventListener("click", () => {
+        setTimeout(() => { jobMgrRefresh(); synapsRefreshRenderJobSelect(); }, 1200);
+      });
+    }
+  }
+
+  setTimeout(() => { synapsRefreshRenderJobSelect(); synapsWireJobSyncHooks(); }, 750);
+  setTimeout(() => { synapsRefreshRenderJobSelect(); synapsWireJobSyncHooks(); }, 2200);
+
   rtLoadModules();
 
   rtLoadModules();
