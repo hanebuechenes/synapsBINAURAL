@@ -3683,6 +3683,65 @@ async function renderSelectedJob(){
   }
   setTimeout(synapsBindShopDropdownGuard, 1000);
 
+
+  function synapsDedupShopSyncButton(){
+    const btn = document.getElementById("shop_sync_btn");
+    const sel = document.getElementById("shop_pkg_sel");
+    if(!btn || btn.dataset.deduped === "1") return;
+    const fresh = btn.cloneNode(true);
+    fresh.dataset.deduped = "1";
+    btn.replaceWith(fresh);
+
+    fresh.addEventListener("click", async (ev) => {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if(fresh.dataset.busy === "1") return;
+      fresh.dataset.busy = "1";
+      fresh.disabled = true;
+
+      const pkg = sel && sel.value;
+      const st = document.getElementById("shop_sync_status");
+      const pre = document.getElementById("synaps_dock_pre");
+      if(!pkg){
+        fresh.disabled = false;
+        fresh.dataset.busy = "0";
+        return;
+      }
+      if(st){ st.textContent = "syncing"; st.className = "synaps-rack-badge"; }
+      if(pre){ pre.textContent += "[shop-sync] Starte " + pkg + "...\n"; pre.scrollTop = pre.scrollHeight; }
+
+      try{
+        const resp = await fetch("/api/publish_release", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ package: pkg })
+        });
+        const raw = await resp.text();
+        let r = { ok: false, rc: resp.status, output: raw || "(leere Antwort)" };
+        try { if(raw) r = JSON.parse(raw); } catch(_) {}
+
+        if(st){
+          st.textContent = r.ok ? "synced" : ("err:" + (r.rc ?? "?"));
+          st.className = "synaps-rack-badge " + (r.ok ? "ok" : "warn");
+        }
+        if(pre){
+          pre.textContent += (r.output || r.error || JSON.stringify(r)) + "\n";
+          pre.scrollTop = pre.scrollHeight;
+        }
+        if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
+        if(typeof synapsMoveShopSyncToFiles === "function") synapsMoveShopSyncToFiles();
+      }catch(e){
+        if(st){ st.textContent = "err"; st.className = "synaps-rack-badge warn"; }
+        if(pre){ pre.textContent += "[shop-sync] Fehler: " + e.message + "\n"; }
+      }finally{
+        fresh.disabled = false;
+        fresh.dataset.busy = "0";
+      }
+    }, true);
+  }
+  setTimeout(synapsDedupShopSyncButton, 1400);
+  setTimeout(synapsDedupShopSyncButton, 3500);
+
   rtLoadModules();
 
   rtLoadModules();
@@ -4451,14 +4510,8 @@ class Handler(BaseHTTPRequestHandler):
             data = {}
         self._cached_body = data
         if path == "/api/publish_release":
-            import json as _json, subprocess as _sp, re as _re, datetime as _dt
-            try:
-                raw_len = int(self.headers.get("Content-Length", "0") or "0")
-                raw_body = self.rfile.read(raw_len).decode("utf-8", errors="replace") if raw_len > 0 else "{}"
-                payload = _json.loads(raw_body) if raw_body.strip() else {}
-            except Exception as e:
-                self._send_json(400, {"ok": False, "error": f"bad json: {e}"})
-                return
+            import subprocess as _sp, re as _re
+            payload = data if isinstance(data, dict) else {}
             pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str(payload.get("package") or ""))
             if not pkg:
                 self._send_json(400, {"ok": False, "error": "missing package"})
@@ -4468,28 +4521,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(500, {"ok": False, "error": f"script missing: {script}"})
                 return
             try:
-                proc = _sp.Popen(["/bin/bash", str(script), pkg], stdout=_sp.PIPE, stderr=_sp.STDOUT, text=True)
-                out_txt, _ = proc.communicate(timeout=300)
-                ok = (proc.returncode == 0)
-                try:
-                    Path("/tmp/synaps_job_status.json").write_text(
-                        _json.dumps({
-                            "name": "publish:" + pkg,
-                            "ok": ok,
-                            "rc": proc.returncode,
-                            "finished_at": _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                            "source": "publish"
-                        }),
-                        encoding="utf-8"
-                    )
-                except Exception:
-                    pass
-                self._send_json(200 if ok else 500, {
-                    "ok": ok,
-                    "rc": proc.returncode,
-                    "package": pkg,
-                    "output": (out_txt or "")[-4000:]
-                })
+                log_fp = Path("/tmp/synaps_publish.log")
+                with log_fp.open("a", encoding="utf-8") as lf:
+                    lf.write(f"\n=== PUBLISH {pkg} ===\n")
+                    lf.flush()
+                    proc = _sp.Popen(["/bin/bash", str(script), pkg], stdout=lf, stderr=_sp.STDOUT, start_new_session=True)
+                self._send_json(202, {"ok": True, "queued": True, "pid": proc.pid, "package": pkg, "log": str(log_fp)})
             except Exception as e:
                 self._send_json(500, {"ok": False, "error": str(e), "package": pkg})
             return
