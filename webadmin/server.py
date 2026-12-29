@@ -4828,7 +4828,10 @@ class Handler(BaseHTTPRequestHandler):
                 cand_job = next((d / jname for d in job_dirs if (d / jname).is_file()), None)
                 cand_prof = PROFILES / jname
                 if cand_job is not None:
-                    raw = json.loads(cand_job.read_text(encoding="utf-8"))
+                    try:
+                        raw = json.loads(cand_job.read_text(encoding="utf-8"))
+                    except Exception as _je:
+                        self._json(400, {"ok": False, "error": f"Ungültiges Job-JSON in {cand_job.name}: {_je}"}); return
                     raw_cfg = raw.get("config") if isinstance(raw, dict) and isinstance(raw.get("config"), dict) else raw
                     cfg = dict(raw_cfg) if isinstance(raw_cfg, dict) else {}
                     rid = str(cfg.get("id") or cfg.get("render_id") or raw.get("id") or Path(jname).stem).strip()
