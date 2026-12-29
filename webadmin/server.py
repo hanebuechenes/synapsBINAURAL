@@ -334,6 +334,53 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
   .synaps-dock-pre{height:150px;overflow:auto;padding:7px 10px;margin:0;font:11px/1.38 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c7d5e6;white-space:pre-wrap;}
   .synaps-tip{position:fixed;z-index:99999;max-width:340px;padding:7px 10px;background:#0b1220;color:#e6eefc;border:1px solid #38bdf8;border-radius:6px;font:11.5px/1.38 ui-monospace,SFMono-Regular,Menlo,monospace;pointer-events:none;display:none;}
 
+
+  /* === Echte Rack-Umstellung (Top-Strip -> 2-Spalten-Rack -> Bottom-Dock) === */
+  body.rack-ui {
+    display:flex !important;
+    flex-direction:column !important;
+    gap:8px !important;
+    background:#06090e !important;
+    color:#dce6f2 !important;
+    padding:8px 10px 230px 10px !important;
+  }
+  body.rack-ui > .topbar,
+  body.rack-ui > header { order:1 !important; margin:0 !important; }
+  body.rack-ui > #synaps_rack_strip { order:2 !important; margin:0 !important; }
+  body.rack-ui > .wrap,
+  body.rack-ui > .container,
+  body.rack-ui > .grid,
+  body.rack-ui > main {
+    order:3 !important;
+    display:grid !important;
+    grid-template-columns:minmax(380px,1fr) minmax(420px,1.25fr) !important;
+    gap:10px !important;
+    align-items:start !important;
+    max-width:none !important;
+    width:100% !important;
+  }
+  @media (max-width:1180px){
+    body.rack-ui > .wrap,
+    body.rack-ui > .container,
+    body.rack-ui > .grid,
+    body.rack-ui > main { grid-template-columns:1fr !important; }
+  }
+  body.rack-ui .card,
+  body.rack-ui .panel,
+  body.rack-ui .box {
+    background:#0b111a !important;
+    border:1px solid #1e2d42 !important;
+    border-radius:4px !important;
+    padding:8px 10px !important;
+  }
+  body.rack-ui h2, body.rack-ui h3 {
+    font-size:11px !important;
+    letter-spacing:.07em !important;
+    text-transform:uppercase !important;
+    color:#38bdf8 !important;
+    margin:0 0 6px 0 !important;
+  }
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
@@ -1895,8 +1942,8 @@ async function renderSelectedJob(){
   document.body.classList.add("rack-ui");
   const strip = document.getElementById("synaps_rack_strip");
   const top = document.querySelector(".topbar,header,.header") || document.body.firstElementChild;
-  if(strip && top && top.parentNode && strip.previousElementSibling !== top){
-    top.parentNode.insertBefore(strip, top.nextSibling);
+  if(strip && document.body && strip.parentNode !== document.body){
+    document.body.appendChild(strip);
   }
   const pre = document.getElementById("synaps_dock_pre");
   const hdl = document.getElementById("synaps_dock_handle");
