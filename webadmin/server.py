@@ -4410,6 +4410,10 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
         elif path == "/api/rack_telemetry":
+            import time as _t
+            _now = _t.monotonic()
+            _tcache = getattr(self.__class__, "_telemetry_pg_cache", None)
+            _use_cached_pg = bool(_tcache and (_now - _tcache[0]) < 30.0)
             import socket, subprocess as _sp
             def _port_open(port):
                 try:
@@ -4626,6 +4630,7 @@ class Handler(BaseHTTPRequestHandler):
             (JOBS / name).write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             self._json(200, {"saved": name})
         else:
+            print(f"[404] {self.command} {self.path}", flush=True)
             self.send_response(404); self.end_headers()
 
     def do_POST(self):
@@ -4837,6 +4842,7 @@ class Handler(BaseHTTPRequestHandler):
             (JOBS / name).write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             self._json(200, {"saved": name})
         else:
+            print(f"[404] {self.command} {self.path}", flush=True)
             self.send_response(404); self.end_headers()
 
 
