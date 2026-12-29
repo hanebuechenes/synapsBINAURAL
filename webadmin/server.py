@@ -381,6 +381,44 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
     margin:0 0 6px 0 !important;
   }
 
+
+  /* === Echtzeit-Parameter Rack-Block === */
+  #synaps_rt_rack {
+    width:100%; max-width:100%; box-sizing:border-box;
+    background:#0c121b; border:1px solid #1f2e42; border-radius:4px;
+    padding:8px 10px; margin:0 0 8px 0;
+  }
+  #synaps_rt_rack h4 {
+    margin:0 0 8px 0; font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+    color:#38bdf8; display:flex; justify-content:space-between; align-items:center;
+    border-bottom:1px solid #182435; padding-bottom:5px; gap:8px; flex-wrap:wrap;
+  }
+  .rt-controls { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .rt-grid {
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(190px, 1fr));
+    gap:7px;
+  }
+  .rt-param {
+    background:#080d14; border:1px solid #1c2a3e; border-radius:3px;
+    padding:5px 7px; display:flex; flex-direction:column; gap:3px;
+  }
+  .rt-param-top {
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:10.5px; color:#cbd5e1; gap:6px;
+  }
+  .rt-param-val { color:#38bdf8; font-weight:600; }
+  .rt-param input[type="range"] {
+    width:100%; margin:0; accent-color:#38bdf8; cursor:pointer;
+  }
+  /* Einheitliches Rack-Feeling für die bestehenden Hauptblöcke */
+  body.rack-ui .card, body.rack-ui .panel, body.rack-ui .box {
+    box-shadow:inset 0 1px 0 rgba(56,189,248,.06);
+  }
+  body.rack-ui .synaps-rack-card {
+    box-shadow:inset 0 1px 0 rgba(56,189,248,.08);
+  }
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
@@ -1921,6 +1959,25 @@ async function renderSelectedJob(){
     <div class="synaps-rack-scroll" id="rack_file_list"></div>
   </div>
 </div>
+
+<div id="synaps_rt_rack">
+  <h4>
+    <span>synapsDSP · Echtzeit-Parameter &amp; Live-Overrides</span>
+    <span class="rt-controls">
+      <select id="rt_mod_sel" style="min-width:190px;padding:2px 6px;font-size:11px;"></select>
+      <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#94a3b8;text-transform:none;">
+        <input type="checkbox" id="rt_auto_push" checked> Auto-Push
+      </label>
+      <button type="button" id="rt_btn_reset" style="padding:2px 7px;font-size:10px;">Defaults</button>
+      <button type="button" id="rt_btn_push" style="padding:2px 7px;font-size:10px;">Push Override</button>
+      <span id="rt_status_badge" class="synaps-rack-badge">idle</span>
+    </span>
+  </h4>
+  <div id="rt_param_grid" class="rt-grid">
+    <div style="font-size:11px;color:#64748b;">Lade Module aus /api/modules ...</div>
+  </div>
+</div>
+
 <div id="synaps_dock" class="synaps-dock">
   <div id="synaps_dock_handle" class="synaps-dock-handle" title="Ziehen zum Ändern der Log-Höhe"></div>
   <div class="synaps-dock-bar">
@@ -2019,6 +2076,136 @@ async function renderSelectedJob(){
   });
   poll();
   setInterval(poll, 15000);
+
+  // === Echtzeit-Parameter Rack-Logik ===
+  const rtRack = document.getElementById("synaps_rt_rack");
+  if(rtRack && strip && strip.parentNode){
+    strip.insertAdjacentElement("afterend", rtRack);
+  }
+  let __rtModules = [];
+  let __rtValues = {};
+  let __rtTimer = null;
+
+  function rtLog(msg){
+    if(pre){
+      pre.textContent += "[rt-param] " + msg + "\n";
+      pre.scrollTop = pre.scrollHeight;
+    }
+  }
+
+  function rtSetBadge(txt, cls){
+    const b = document.getElementById("rt_status_badge");
+    if(!b) return;
+    b.textContent = txt;
+    b.className = "synaps-rack-badge " + (cls || "");
+  }
+
+  async function rtPushNow(){
+    const sel = document.getElementById("rt_mod_sel");
+    const modName = sel ? sel.value : "";
+    if(!modName) return;
+    const payload = {
+      action: "param_override",
+      module: modName,
+      params: __rtValues[modName] || {},
+      ts: new Date().toISOString()
+    };
+    try{
+      const r = await fetch("/api/rack_realtime", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json().catch(()=>({}));
+      rtSetBadge(d.ok ? "synced" : "err", d.ok ? "ok" : "warn");
+      rtLog(modName + " -> " + (d.ok ? "OK" : JSON.stringify(d)));
+    }catch(e){
+      rtSetBadge("err", "warn");
+      rtLog("ERR " + e.message);
+    }
+  }
+
+  function rtSchedulePush(){
+    const auto = document.getElementById("rt_auto_push");
+    if(auto && !auto.checked) return;
+    clearTimeout(__rtTimer);
+    rtSetBadge("pending", "warn");
+    __rtTimer = setTimeout(rtPushNow, 180);
+  }
+
+  function rtRenderParams(modName){
+    const grid = document.getElementById("rt_param_grid");
+    if(!grid) return;
+    const mod = __rtModules.find(x => (x.name || x.id) === modName);
+    const params = (mod && Array.isArray(mod.params)) ? mod.params : [];
+    if(!params.length){
+      grid.innerHTML = '<div style="font-size:11px;color:#64748b;">Keine Parameter im Manifest für ' + modName + '.</div>';
+      return;
+    }
+    if(!__rtValues[modName]) __rtValues[modName] = {};
+    grid.innerHTML = params.map((pm, idx) => {
+      const pname = pm.name || pm.id || ("param_" + idx);
+      const min = (pm.min !== undefined) ? Number(pm.min) : 0;
+      const max = (pm.max !== undefined) ? Number(pm.max) : 1;
+      const def = (pm.default !== undefined) ? Number(pm.default) : ((min + max) / 2);
+      const val = (__rtValues[modName][pname] !== undefined) ? Number(__rtValues[modName][pname]) : def;
+      __rtValues[modName][pname] = val;
+      const span = Math.abs(max - min);
+      const step = (pm.step !== undefined) ? Number(pm.step) : (span > 100 ? 1 : span > 10 ? 0.1 : 0.001);
+      const fmt = step >= 1 ? val.toFixed(0) : step >= 0.1 ? val.toFixed(1) : val.toFixed(3);
+      return '<div class="rt-param">'
+        + '<div class="rt-param-top"><span>' + pname + '</span><span class="rt-param-val" id="rt_val_' + idx + '">' + fmt + '</span></div>'
+        + '<input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '" data-mod="' + modName + '" data-pname="' + pname + '" data-idx="' + idx + '" data-step="' + step + '">'
+        + '</div>';
+    }).join("");
+
+    grid.querySelectorAll('input[type="range"]').forEach(inp => {
+      inp.addEventListener("input", () => {
+        const mn = inp.getAttribute("data-mod");
+        const pn = inp.getAttribute("data-pname");
+        const idx = inp.getAttribute("data-idx");
+        const st = Number(inp.getAttribute("data-step") || "0.01");
+        const v = Number(inp.value);
+        if(!__rtValues[mn]) __rtValues[mn] = {};
+        __rtValues[mn][pn] = v;
+        const lbl = document.getElementById("rt_val_" + idx);
+        if(lbl) lbl.textContent = st >= 1 ? v.toFixed(0) : st >= 0.1 ? v.toFixed(1) : v.toFixed(3);
+        rtSchedulePush();
+      });
+    });
+  }
+
+  async function rtLoadModules(){
+    const sel = document.getElementById("rt_mod_sel");
+    if(!sel) return;
+    try{
+      const m = await fetch("/api/modules?_=" + Date.now()).then(r => r.json());
+      __rtModules = [].concat(m.modules || [], m.fx_modules || []);
+      const prev = sel.value;
+      sel.innerHTML = __rtModules.map(x => {
+        const n = x.name || x.id;
+        const pc = Array.isArray(x.params) ? x.params.length : 0;
+        return '<option value="' + n + '">' + n + ' (' + pc + 'p)</option>';
+      }).join("");
+      if(prev && __rtModules.some(x => (x.name || x.id) === prev)) sel.value = prev;
+      if(sel.value) rtRenderParams(sel.value);
+    }catch(e){
+      rtSetBadge("err", "warn");
+      rtLog("modules err: " + e.message);
+    }
+  }
+
+  document.getElementById("rt_mod_sel")?.addEventListener("change", e => rtRenderParams(e.target.value));
+  document.getElementById("rt_btn_push")?.addEventListener("click", rtPushNow);
+  document.getElementById("rt_btn_reset")?.addEventListener("click", () => {
+    const sel = document.getElementById("rt_mod_sel");
+    if(!sel || !sel.value) return;
+    delete __rtValues[sel.value];
+    rtRenderParams(sel.value);
+    rtSchedulePush();
+  });
+
+  rtLoadModules();
+
 })();
 </script>
 """
