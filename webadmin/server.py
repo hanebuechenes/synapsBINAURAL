@@ -1969,6 +1969,8 @@ async function renderSelectedJob(){
         <input type="checkbox" id="rt_auto_push" checked> Auto-Push
       </label>
       <button type="button" id="rt_btn_reset" style="padding:2px 7px;font-size:10px;">Defaults</button>
+      <select id="rt_preset_sel" style="max-width:175px;padding:2px 5px;font-size:10px;"><option value="">-- Preset --</option></select>
+      <button type="button" id="rt_btn_load" style="padding:2px 7px;font-size:10px;">Load</button>
       <button type="button" id="rt_btn_save" style="padding:2px 7px;font-size:10px;">Save Preset</button>
       <button type="button" id="rt_btn_push" style="padding:2px 7px;font-size:10px;">Push Override</button>
       <span id="rt_status_badge" class="synaps-rack-badge">idle</span>
@@ -2214,6 +2216,34 @@ async function renderSelectedJob(){
   });
 
   rtLoadModules();
+
+  async function rtRefreshPresets(selectName){
+    const psel = document.getElementById("rt_preset_sel");
+    if(!psel) return;
+    try{
+      const r = await fetch("/api/rack_presets?_=" + Date.now()).then(x => x.json());
+      const list = Array.isArray(r.presets) ? r.presets : [];
+      window.__RT_PRESETS__ = list;
+      psel.innerHTML = '<option value="">-- Preset (' + list.length + ') --</option>' + list.map(it =>
+        '<option value="' + it.name + '">' + it.name + '</option>'
+      ).join("");
+      if(selectName) psel.value = selectName;
+    }catch(_){}
+  }
+  document.getElementById("rt_btn_load")?.addEventListener("click", () => {
+    const psel = document.getElementById("rt_preset_sel");
+    const name = psel ? psel.value : "";
+    const item = (window.__RT_PRESETS__ || []).find(x => x.name === name);
+    if(!item) return;
+    const modName = item.module || document.getElementById("rt_mod_sel")?.value;
+    if(!modName) return;
+    __rtValues[modName] = Object.assign({}, item.params || {});
+    window.__rtSelectMod && window.__rtSelectMod(modName);
+    rtSchedulePush();
+    rtLog("preset loaded: " + name);
+  });
+  rtRefreshPresets();
+
 
 })();
 </script>
