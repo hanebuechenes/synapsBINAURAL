@@ -119,7 +119,7 @@ FROM prod
 WHERE NOT EXISTS (SELECT 1 FROM upd);
 SQL
   chmod 644 "$SQL_FILE"
-  if su - postgres -c "psql -d synaps_brain -v ON_ERROR_STOP=1 -f '$SQL_FILE'" >/dev/null 2>&1; then
+  if su - postgres -c "psql -d synaps_brain -v ON_ERROR_STOP=1 -f '$SQL_FILE'"; then
     echo "[PG] products & product_assets aktualisiert: ${SLUG}"
   else
     echo "[PG] Warnung: Upsert für ${SLUG} fehlgeschlagen (SQL: $SQL_FILE)"
