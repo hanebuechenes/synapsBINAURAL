@@ -73,8 +73,9 @@ fi
 # Direkter Postgres-Upsert in synaps_brain (products + product_assets)
 if command -v psql >/dev/null 2>&1 || su - postgres -c "command -v psql" >/dev/null 2>&1; then
   SLUG="${ID//_/-}"
-  SKU_SUFFIX="$(printf '%s' "$ID" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9' '-' | cut -c1-16)"
-  SKU="SL-BNR-${SKU_SUFFIX}"
+  SKU_BASE="$(printf '%s' "$ID" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9' '-' | sed 's/-*$//')"
+  SKU_HASH="$(printf '%s' "$ID" | sha256sum | cut -c1-6 | tr '[:lower:]' '[:upper:]')"
+  SKU="SL-BNR-${SKU_BASE}-${SKU_HASH}"
   STORAGE_PATH="${MAIL_RELEASE_DIR}/${ARCHIVE_NAME}"
   IS_PUBLISHED="true"
   if [ "$MODE" = "draft" ]; then
