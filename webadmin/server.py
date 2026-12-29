@@ -2725,6 +2725,62 @@ async function renderSelectedJob(){
   setTimeout(synapsDedupAndGenRack, 500);
   setTimeout(synapsDedupAndGenRack, 1700);
 
+
+  function synapsFinalizeRackOrder(){
+    const genRack = document.getElementById("synaps_gen_rack");
+    const renderRack = document.getElementById("synaps_render_rack");
+    if(!genRack || !genRack.parentNode) return;
+
+    // 1. RENDERING & PUBLISH direkt unter JOB GENERIEREN hochziehen
+    if(renderRack && genRack.nextElementSibling !== renderRack){
+      genRack.insertAdjacentElement("afterend", renderRack);
+    }
+
+    // 2. Alte/doppelte PROFIL & RENDER-Karten (mit Job-File / Sync -> DB & DL) ausblenden,
+    //    nachdem ihre Controls oben/in renderRack gesammelt wurden
+    const rBody = document.getElementById("synaps_render_body");
+    for(const card of Array.from(document.querySelectorAll("body.rack-ui .card, body.rack-ui .panel, body.rack-ui .box, body.rack-ui section"))){
+      if(card.id && card.id.startsWith("synaps_")) continue;
+      const heading = (card.querySelector("h1,h2,h3,h4")?.textContent || "").trim();
+      if(/profil\s*&\s*render/i.test(heading)){
+        // Sync -> DB & DL-Zeile bei Bedarf in renderRack übernehmen, dann Karte verbergen
+        if(rBody){
+          const syncBtn = Array.from(card.querySelectorAll("button")).find(b => /sync\s*->\s*db/i.test(b.textContent || ""));
+          if(syncBtn && !rBody.contains(syncBtn)){
+            const row = syncBtn.closest("div") || syncBtn;
+            if(row && row.offsetHeight < 90 && !row.id?.startsWith("synaps_")) rBody.appendChild(row);
+          }
+        }
+        card.style.display = "none";
+      }
+    }
+
+    // 3. Sichtbare Duplikat-Buttons (gleicher getrimmter Text außerhalb der Racks) ausblenden
+    const seen = new Set();
+    const keepZones = "#synaps_job_mgr_rack, #synaps_gen_rack, #synaps_render_rack, #synaps_rt_rack, #synaps_dock";
+    for(const btn of Array.from(document.querySelectorAll("button"))){
+      const txt = (btn.textContent || "").trim().toLowerCase();
+      if(!txt) continue;
+      const inRack = !!btn.closest(keepZones);
+      if(inRack){
+        if(seen.has("rack:" + txt)){
+          btn.style.display = "none";
+        } else {
+          seen.add("rack:" + txt);
+        }
+      }
+    }
+    for(const btn of Array.from(document.querySelectorAll("button"))){
+      const txt = (btn.textContent || "").trim().toLowerCase();
+      if(!txt || btn.closest(keepZones)) continue;
+      if(seen.has("rack:" + txt) && /^(job laden|job speichern|job rendern|job generieren & laden|test\/render flac|render \+ 60s mp3.*|sync\s*->\s*db & dl)$/i.test(txt)){
+        btn.style.display = "none";
+      }
+    }
+  }
+  setTimeout(synapsFinalizeRackOrder, 600);
+  setTimeout(synapsFinalizeRackOrder, 1900);
+
   rtLoadModules();
 
   rtLoadModules();
