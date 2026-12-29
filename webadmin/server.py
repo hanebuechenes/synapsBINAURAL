@@ -4410,10 +4410,6 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
         elif path == "/api/rack_telemetry":
-            import time as _t
-            _now = _t.monotonic()
-            _tcache = getattr(self.__class__, "_telemetry_pg_cache", None)
-            _use_cached_pg = bool(_tcache and (_now - _tcache[0]) < 30.0)
             import socket, subprocess as _sp
             def _port_open(port):
                 try:
@@ -4423,6 +4419,7 @@ class Handler(BaseHTTPRequestHandler):
                     return False
             pg_products = None
             pg_assets = None
+            pg_err_line = None
             import time as _t
             _cache = getattr(self.__class__, "_pg_count_cache", None)
             if _cache and (_t.monotonic() - _cache[0]) < 30.0:
@@ -4437,7 +4434,7 @@ class Handler(BaseHTTPRequestHandler):
                         pg_assets = int(a_out[-1])
                     self.__class__._pg_count_cache = (_t.monotonic(), pg_products, pg_assets)
                 except Exception as _pg_err:
-                    lines.append(f"pg_err={_pg_err}")
+                    pg_err_line = f"pg_err={_pg_err}"
             pub_log = Path("/tmp/synaps_publish.log")
             pub_bytes = pub_log.stat().st_size if pub_log.is_file() else 0
             import re as _re; pub_tail = _re.sub(r"\x1b\[[0-9;]*m", "", pub_log.read_text(encoding="utf-8", errors="replace")[-4000:]) if pub_bytes else ""
@@ -4451,7 +4448,7 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         tensors.append({"name": tf.name, "shape": "err"})
             files = sorted(f.name for f in WAVES.glob("*") if f.is_file())[-40:] if WAVES.is_dir() else []
-            lines = [
+            lines = (["pg_err=" + pg_err_line.split("=", 1)[1]] if pg_err_line else []) + [
                 f"dsp_8099={_port_open(8099)} brain_8777={_port_open(8777)}",
                 "mail_releases=/srv/synapslabs/releases",
                 "note=8777 antwortet ohne /v1/releases/ingest",
