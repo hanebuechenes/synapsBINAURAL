@@ -598,6 +598,47 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
     #synaps_files_split_grid { grid-template-columns:1fr; }
   }
 
+
+  /* === Lesbarkeit, Wrap & Mail-Rack Fix === */
+  .synaps-subbar select,
+  .synaps-subbar input[type="text"],
+  .synaps-subbar input[type="number"] {
+    min-width: 0;
+    flex: 1 1 150px;
+    max-width: 100%;
+  }
+  .synaps-subbar button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .synaps-mail-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    margin-bottom: 5px;
+    background: #0a1019;
+    border: 1px solid #1b2b40;
+    border-radius: 2px;
+    font-size: 11px;
+  }
+  .synaps-mail-name {
+    flex: 1 1 220px;
+    min-width: 0;
+    word-break: break-all;
+    color: #e2e8f0;
+    font-family: monospace;
+  }
+  #synaps_files_local_rack .row,
+  #synaps_files_local_rack .item,
+  #synaps_files_local_rack [class*="file"],
+  #synaps_files_local_rack [class*="pkg"] {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
@@ -2866,6 +2907,88 @@ async function renderSelectedJob(){
   }
   setTimeout(synapsApply5050AndFiles, 700);
   setTimeout(synapsApply5050AndFiles, 2100);
+
+
+  function synapsRestoreRenderJobAction(){
+    const rBody = document.getElementById("synaps_render_body");
+    const jobSel = document.getElementById("job_mgr_sel");
+    if(!rBody) return;
+
+    // Versteckte "Job rendern"-Buttons wieder sichtbar machen oder in Render-Leiste holen
+    for(const btn of Array.from(document.querySelectorAll("button"))){
+      const txt = (btn.textContent || "").trim().toLowerCase();
+      if(txt === "job rendern"){
+        btn.style.display = "";
+        if(!rBody.contains(btn)) rBody.appendChild(btn);
+      }
+    }
+
+    // Falls kein sichtbarer "Job rendern"-Button existiert, einen an den gewählten Job-File koppeln
+    if(!document.getElementById("job_mgr_render_btn")){
+      const b = document.createElement("button");
+      b.id = "job_mgr_render_btn";
+      b.type = "button";
+      b.textContent = "Job-File rendern";
+      b.addEventListener("click", () => {
+        const name = jobSel && jobSel.value ? jobSel.value : "";
+        if(!name) return;
+        const orig = Array.from(document.querySelectorAll("button")).find(
+          x => x !== b && /job\s*rendern/i.test((x.textContent || "").trim())
+        );
+        if(orig){ orig.click(); return; }
+        const pre = document.getElementById("synaps_dock_pre");
+        if(pre){ pre.textContent += "[render-job] Ausgewählt: " + name + " (nutze Render-Trigger im Log/CLI)\n"; }
+      });
+      rBody.appendChild(b);
+    }
+
+    // Alte Platzhalter-Meldung im Mail-Rack entfernen, sobald echte Daten da sind
+    const mBody = document.getElementById("synaps_files_mail_body");
+    if(mBody && mBody.textContent.includes("Mail-Releases über")){
+      mBody.innerHTML = '<div style="font-size:11px;color:#94a3b8;">Lade Mail-Releases…</div>';
+    }
+  }
+
+  async function synapsRenderMailDirect(){
+    const mBody = document.getElementById("synaps_files_mail_body");
+    const mRack = document.getElementById("synaps_files_mail_rack");
+    if(!mBody) return;
+    if(mRack && !document.getElementById("synaps_mail_refresh_btn")){
+      const h4 = mRack.querySelector("h4");
+      if(h4){
+        const btn = document.createElement("button");
+        btn.id = "synaps_mail_refresh_btn";
+        btn.type = "button";
+        btn.textContent = "Mail prüfen";
+        btn.addEventListener("click", () => synapsRenderMailDirect());
+        h4.appendChild(btn);
+      }
+    }
+    try{
+      const r = await fetch("/api/mail_releases?_=" + Date.now());
+      const mr = await r.json();
+      const rows = Array.isArray(mr.packages) ? mr.packages : (Array.isArray(mr.files) ? mr.files : []);
+      if(!rows.length){
+        mBody.innerHTML = '<div style="font-size:11px;color:#f87171;">Keine Pakete in /srv/synapslabs/releases gefunden.</div>';
+        return;
+      }
+      const dirTxt = mr.dir || "/srv/synapslabs/releases";
+      mBody.innerHTML =
+        '<div class="synaps-mail-meta" style="margin-bottom:6px;">' + dirTxt + ' · ' + rows.length + ' Dateien</div>' +
+        rows.map(it => {
+          const nm = it.name || String(it);
+          const sz = typeof synapsFormatBytes === "function" ? synapsFormatBytes(it.size_bytes ?? it.size) : "";
+          const ts = typeof synapsFormatTs === "function" ? synapsFormatTs(it.mtime) : "";
+          const meta = [sz, ts].filter(Boolean).join(" · ");
+          return '<div class="synaps-mail-row"><span class="synaps-mail-name">' + nm + '</span><span class="synaps-mail-meta">' + meta + '</span><span class="synaps-rack-badge ok">mail</span></div>';
+        }).join("");
+    }catch(e){
+      mBody.innerHTML = '<div style="font-size:11px;color:#f87171;">Mail-Abruf fehlgeschlagen: ' + e.message + '</div>';
+    }
+  }
+
+  setTimeout(() => { synapsRestoreRenderJobAction(); synapsRenderMailDirect(); }, 500);
+  setTimeout(() => { synapsRestoreRenderJobAction(); synapsRenderMailDirect(); }, 1800);
 
   rtLoadModules();
 
