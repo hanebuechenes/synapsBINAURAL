@@ -1848,6 +1848,124 @@ async function renderSelectedJob(){
 }
 
 </script>
+
+<div id="synaps_rack_strip" class="synaps-rack-strip">
+  <div class="synaps-rack-card">
+    <h4><span>synapsDSP · Module & Echtzeit</span><button type="button" id="rack_btn_dsp">Sync</button></h4>
+    <div class="synaps-rack-kv"><span>DSP Admin (:8099)</span><span class="synaps-rack-badge" id="rack_dsp_badge">...</span></div>
+    <div class="synaps-rack-kv"><span>Bestand</span><span class="synaps-rack-badge" id="rack_dsp_counts">-</span></div>
+    <div class="synaps-rack-kv"><span>Echtzeit-Override</span><button type="button" id="rack_btn_rt_push">Push Job</button></div>
+    <div class="synaps-rack-scroll" id="rack_dsp_list"></div>
+  </div>
+  <div class="synaps-rack-card">
+    <h4><span>synapsBrain · Kanal & Publish</span><button type="button" id="rack_btn_brain">Poll</button></h4>
+    <div class="synaps-rack-kv"><span>Brain (:8777)</span><span class="synaps-rack-badge" id="rack_brain_badge">...</span></div>
+    <div class="synaps-rack-kv"><span>PG Products / Assets</span><span class="synaps-rack-badge" id="rack_pg_counts">-</span></div>
+    <div class="synaps-rack-kv"><span>Publish-Log</span><span class="synaps-rack-badge warn" id="rack_pub_badge">check</span></div>
+    <div class="synaps-rack-scroll" id="rack_brain_lines"></div>
+  </div>
+  <div class="synaps-rack-card">
+    <h4><span>Tensoren & File-Management</span><button type="button" id="rack_btn_tensor">+ Tensor</button></h4>
+    <div class="synaps-rack-kv">
+      <input id="rack_file_q" placeholder="Filter Jobs / Waves / Zips..." style="flex:1;padding:2px 6px;font-size:11px;">
+      <button type="button" id="rack_btn_filter">Filter</button>
+    </div>
+    <div class="synaps-rack-scroll" id="rack_tensor_list"></div>
+    <div class="synaps-rack-scroll" id="rack_file_list"></div>
+  </div>
+</div>
+<div id="synaps_dock" class="synaps-dock">
+  <div id="synaps_dock_handle" class="synaps-dock-handle" title="Ziehen zum Ändern der Log-Höhe"></div>
+  <div class="synaps-dock-bar">
+    <span><strong>LIVE LOG & TELEMETRIE</strong></span>
+    <span style="display:flex;gap:5px;">
+      <button type="button" onclick="window.__synapsDockH&&window.__synapsDockH(110)">110px</button>
+      <button type="button" onclick="window.__synapsDockH&&window.__synapsDockH(240)">240px</button>
+      <button type="button" onclick="window.__synapsDockH&&window.__synapsDockH(420)">420px</button>
+      <button type="button" id="synaps_dock_publog">Publish-Log</button>
+      <button type="button" onclick="document.getElementById('synaps_dock_pre').textContent=''">Clear</button>
+    </span>
+  </div>
+  <pre id="synaps_dock_pre" class="synaps-dock-pre"></pre>
+</div>
+<script>
+(function(){
+  if(window.__SYNAPS_RACK_LIVE__) return;
+  window.__SYNAPS_RACK_LIVE__ = true;
+  document.body.classList.add("rack-ui");
+  const strip = document.getElementById("synaps_rack_strip");
+  const top = document.querySelector(".topbar,header,.header") || document.body.firstElementChild;
+  if(strip && top && top.parentNode && strip.previousElementSibling !== top){
+    top.parentNode.insertBefore(strip, top.nextSibling);
+  }
+  const pre = document.getElementById("synaps_dock_pre");
+  const hdl = document.getElementById("synaps_dock_handle");
+  function setH(h){
+    const v = Math.max(70, Math.min(window.innerHeight*0.72, h));
+    if(pre) pre.style.height = v + "px";
+    document.body.style.paddingBottom = (v + 48) + "px";
+    localStorage.setItem("synaps_dock_h", String(Math.round(v)));
+  }
+  window.__synapsDockH = setH;
+  setH(Number(localStorage.getItem("synaps_dock_h") || "155"));
+  let drag=false;
+  if(hdl){
+    hdl.addEventListener("pointerdown", e=>{drag=true;hdl.setPointerCapture(e.pointerId);});
+    hdl.addEventListener("pointermove", e=>{if(drag)setH(window.innerHeight-e.clientY-24);});
+    hdl.addEventListener("pointerup", ()=>{drag=false;});
+  }
+  async function poll(){
+    try{
+      const m = await fetch("/api/modules?_="+Date.now()).then(r=>r.json());
+      const mods=m.modules||[], fxs=m.fx_modules||[];
+      const b=document.getElementById("rack_dsp_badge"); if(b){b.textContent="OK";b.className="synaps-rack-badge ok";}
+      const c=document.getElementById("rack_dsp_counts"); if(c) c.textContent=mods.length+" synth / "+fxs.length+" fx";
+      const l=document.getElementById("rack_dsp_list");
+      if(l) l.innerHTML=mods.slice(0,20).map(x=>'<div class="synaps-rack-row"><span>'+(x.name||x.id)+'</span></div>').join("");
+    }catch(_){}
+    try{
+      const t = await fetch("/api/rack_telemetry?_="+Date.now()).then(r=>r.json());
+      const b=document.getElementById("rack_brain_badge");
+      if(b){b.textContent=t.port_8777_open?"LISTEN":"DOWN";b.className="synaps-rack-badge "+(t.port_8777_open?"ok":"warn");}
+      const pg=document.getElementById("rack_pg_counts");
+      if(pg) pg.textContent=(t.pg_products??"?")+" / "+(t.pg_assets??"?");
+      const pb=document.getElementById("rack_pub_badge");
+      if(pb){pb.textContent=(t.publish_log_bytes||0)+"B";pb.className="synaps-rack-badge "+(t.publish_log_bytes?"ok":"warn");}
+      const bl=document.getElementById("rack_brain_lines");
+      if(bl) bl.innerHTML=(t.lines||[]).map(x=>'<div class="synaps-rack-row"><span>'+x+'</span></div>').join("");
+      const tl=document.getElementById("rack_tensor_list");
+      if(tl) tl.innerHTML=(t.tensors||[]).map(x=>'<div class="synaps-rack-row"><span>'+x.name+'</span><span>'+(x.shape||"")+'</span></div>').join("");
+      const q=(document.getElementById("rack_file_q")?.value||"").toLowerCase();
+      const fl=document.getElementById("rack_file_list");
+      if(fl) fl.innerHTML=(t.files||[]).filter(f=>!q||String(f).toLowerCase().includes(q)).slice(0,20).map(f=>'<div class="synaps-rack-row"><span>'+f+'</span></div>').join("");
+    }catch(_){}
+  }
+  document.getElementById("rack_btn_dsp")?.addEventListener("click", poll);
+  document.getElementById("rack_btn_brain")?.addEventListener("click", poll);
+  document.getElementById("rack_btn_filter")?.addEventListener("click", poll);
+  document.getElementById("rack_btn_rt_push")?.addEventListener("click", async ()=>{
+    const r = await fetch("/api/rack_realtime",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"push_job",job:window.__LAST_GENERATED_JOB||{}})});
+    const d = await r.json().catch(()=>({}));
+    if(pre){pre.textContent += "[rt] "+JSON.stringify(d)+"
+";pre.scrollTop=pre.scrollHeight;}
+  });
+  document.getElementById("rack_btn_tensor")?.addEventListener("click", async ()=>{
+    const seed = Number(document.getElementById("p_seed")?.value||document.getElementById("gen_seed")?.value||42091);
+    const mood = document.getElementById("gen_mood")?.value||"biorhythm_focus";
+    const r = await fetch("/api/rack_tensors",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seed,mood,job:window.__LAST_GENERATED_JOB||{}})});
+    const d = await r.json().catch(()=>({}));
+    if(pre){pre.textContent += "[tensor] "+JSON.stringify(d)+"
+";pre.scrollTop=pre.scrollHeight;}
+    poll();
+  });
+  document.getElementById("synaps_dock_publog")?.addEventListener("click", async ()=>{
+    const t = await fetch("/api/rack_telemetry?_="+Date.now()).then(r=>r.json());
+    if(pre){pre.textContent = t.publish_log_tail || "Kein Publish-Log vorhanden.";pre.scrollTop=pre.scrollHeight;}
+  });
+  poll();
+  setInterval(poll, 15000);
+})();
+</script>
 """
 
 
