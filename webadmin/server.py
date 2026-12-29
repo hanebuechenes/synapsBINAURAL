@@ -4049,6 +4049,24 @@ def start_render(profile: str, duration: int, sync: bool):
     threading.Thread(target=worker, daemon=True).start()
 
 
+
+def _synaps_pg_psql_cmd(sql: str) -> list[str]:
+    import os
+    from pathlib import Path
+    dsn = os.environ.get("SYNAPS_PG_DSN", "").strip()
+    if not dsn:
+        env_file = Path("/etc/synapsbrain/brain.env")
+        if env_file.is_file():
+            for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                s = line.strip()
+                if s.startswith("SYNAPS_PG_DSN="):
+                    dsn = s.split("=", 1)[1].strip().strip('"').strip("'")
+                    break
+    if dsn:
+        return ["psql", "-w", dsn, "-t", "-A", "-c", sql]
+    return ["su", "-", "postgres", "-c", f"psql -d synaps_brain -t -A -c {sql!r}"]
+
+
 class Handler(BaseHTTPRequestHandler):
     def _json(self, code: int, obj: dict):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -4323,7 +4341,7 @@ class Handler(BaseHTTPRequestHandler):
             source = "fallback"
             try:
                 sql = "SELECT slug FROM products WHERE is_published = true;"
-                cmd = ["su", "-", "postgres", "-c", f"psql -d synaps_brain -t -A -c {sql!r}"]
+                cmd = _synaps_pg_psql_cmd(sql)
                 out = _sp.check_output(cmd, text=True, stderr=_sp.DEVNULL, timeout=5)
                 for line in out.splitlines():
                     clean = _re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
@@ -4426,8 +4444,8 @@ class Handler(BaseHTTPRequestHandler):
                 pg_products, pg_assets = _cache[1], _cache[2]
             else:
                 try:
-                    p_out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT count(*) FROM products;\""], text=True, timeout=3).strip().splitlines()
-                    a_out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT count(*) FROM product_assets;\""], text=True, timeout=3).strip().splitlines()
+                    p_out = _sp.check_output(_synaps_pg_psql_cmd("SELECT count(*) FROM products;"), text=True, timeout=3).strip().splitlines()
+                    a_out = _sp.check_output(_synaps_pg_psql_cmd("SELECT count(*) FROM product_assets;"), text=True, timeout=3).strip().splitlines()
                     if p_out:
                         pg_products = int(p_out[-1])
                     if a_out:
