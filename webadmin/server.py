@@ -314,6 +314,26 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
   }
   body.rack-has-dock{padding-bottom:210px;}
 
+
+  body.rack-ui{background:#080b10 !important;color:#dce6f2 !important;padding-bottom:220px;}
+  .synaps-rack-strip{display:grid;grid-template-columns:repeat(3,minmax(260px,1fr));gap:10px;margin:10px 0 12px;}
+  @media (max-width:1100px){.synaps-rack-strip{grid-template-columns:1fr;}}
+  .synaps-rack-card{background:#0d131c;border:1px solid #223044;border-radius:6px;padding:9px 10px;}
+  .synaps-rack-card h4{margin:0 0 7px;font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:#38bdf8;display:flex;justify-content:space-between;align-items:center;}
+  .synaps-rack-kv{display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:3px 0;border-bottom:1px solid rgba(34,48,68,.55);}
+  .synaps-rack-kv:last-child{border-bottom:0;}
+  .synaps-rack-badge{padding:1px 6px;border-radius:4px;font-size:10px;border:1px solid #2a3b52;background:#121a26;color:#cbd5e1;}
+  .synaps-rack-badge.ok{color:#22c55e;border-color:rgba(34,197,94,.45);}
+  .synaps-rack-badge.warn{color:#f59e0b;border-color:rgba(245,158,11,.45);}
+  .synaps-rack-scroll{max-height:155px;overflow:auto;font-size:11px;margin-top:4px;}
+  .synaps-rack-row{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 2px;border-bottom:1px solid rgba(34,48,68,.4);}
+  .synaps-rack-row button{padding:1px 6px;font-size:10px;}
+  .synaps-dock{position:fixed;left:0;right:0;bottom:0;z-index:9995;background:#070a0f;border-top:1px solid #2b3c54;box-shadow:0 -8px 24px rgba(0,0,0,.65);}
+  .synaps-dock-handle{height:7px;cursor:ns-resize;background:linear-gradient(90deg,#162233,#38bdf8 50%,#162233);}
+  .synaps-dock-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 10px;background:#0c121b;border-bottom:1px solid #1e2b3d;font-size:11px;}
+  .synaps-dock-pre{height:150px;overflow:auto;padding:7px 10px;margin:0;font:11px/1.38 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c7d5e6;white-space:pre-wrap;}
+  .synaps-tip{position:fixed;z-index:99999;max-width:340px;padding:7px 10px;background:#0b1220;color:#e6eefc;border:1px solid #38bdf8;border-radius:6px;font:11.5px/1.38 ui-monospace,SFMono-Regular,Menlo,monospace;pointer-events:none;display:none;}
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
@@ -2060,6 +2080,53 @@ class Handler(BaseHTTPRequestHandler):
                 f"jobs_dir={_jobs_dir()}",
             ]
             self._json(200, {"ok": True, "tensors": tensors, "shop_ok": has_publish, "shop_diag": shop_diag, "brain_summary": brain_summary})
+            return
+        elif path == "/api/rack_telemetry":
+            import socket, subprocess as _sp
+            def _port_open(port):
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.4):
+                        return True
+                except Exception:
+                    return False
+            pg_products = None
+            pg_assets = None
+            try:
+                out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM product_assets);\""], text=True, timeout=3).strip()
+                parts = out.split("|")
+                if len(parts) == 2:
+                    pg_products, pg_assets = int(parts[0]), int(parts[1])
+            except Exception:
+                pass
+            pub_log = Path("/tmp/synaps_publish.log")
+            pub_bytes = pub_log.stat().st_size if pub_log.is_file() else 0
+            pub_tail = pub_log.read_text(encoding="utf-8", errors="replace")[-4000:] if pub_bytes else ""
+            tdir = Path("/opt/synapsBINAURAL/tensors")
+            tensors = []
+            if tdir.is_dir():
+                for tf in sorted(tdir.glob("*.json"))[-20:]:
+                    try:
+                        obj = json.loads(tf.read_text(encoding="utf-8"))
+                        tensors.append({"name": tf.name, "shape": obj.get("shape", "")})
+                    except Exception:
+                        tensors.append({"name": tf.name, "shape": "err"})
+            files = sorted(f.name for f in WAVES.glob("*") if f.is_file())[-40:] if WAVES.is_dir() else []
+            lines = [
+                f"dsp_8099={_port_open(8099)} brain_8777={_port_open(8777)}",
+                "mail_releases=/srv/synapslabs/releases",
+                "note=8777 antwortet ohne /v1/releases/ingest",
+            ]
+            self._json(200, {
+                "ok": True,
+                "port_8777_open": _port_open(8777),
+                "pg_products": pg_products,
+                "pg_assets": pg_assets,
+                "publish_log_bytes": pub_bytes,
+                "publish_log_tail": pub_tail,
+                "tensors": tensors,
+                "files": files,
+                "lines": lines,
+            })
             return
         elif path == "/api/mail_releases":
             pkgs = []
