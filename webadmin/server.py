@@ -2657,6 +2657,74 @@ async function renderSelectedJob(){
   setTimeout(() => { synapsBuildCleanRacks(); bindJobMgr(); jobMgrRefresh(); synapsFillMailRack(); }, 300);
   setTimeout(() => { synapsBuildCleanRacks(); bindJobMgr(); synapsFillMailRack(); }, 1500);
 
+
+  function synapsDedupAndGenRack(){
+    const jobRack = document.getElementById("synaps_job_mgr_rack");
+    const dock = document.getElementById("synaps_dock");
+    if(!jobRack || !jobRack.parentNode) return;
+
+    // 1. Eigenen Block "Job generieren" direkt unter Job-Dateien setzen
+    let genRack = document.getElementById("synaps_gen_rack");
+    if(!genRack){
+      genRack = document.createElement("div");
+      genRack.id = "synaps_gen_rack";
+      genRack.className = "synaps-rack-card";
+      genRack.style.margin = "0 0 8px 0";
+      genRack.innerHTML =
+        '<h4><span>Job generieren</span><span class="synaps-rack-badge">generator</span></h4>' +
+        '<div id="synaps_gen_body" class="synaps-subbar"></div>';
+      jobRack.insertAdjacentElement("afterend", genRack);
+    }
+    const gBody = document.getElementById("synaps_gen_body");
+    const rBody = document.getElementById("synaps_render_body");
+
+    // 2. Generator-Controls (Mood, Seed, Job generieren & laden) gezielt umziehen
+    const genBtn = Array.from(document.querySelectorAll("button")).find(
+      b => !b.closest("#synaps_gen_rack") && /job\s*generieren/i.test((b.textContent || "").trim())
+    );
+    if(genBtn && gBody){
+      const wrap = genBtn.closest("div,form");
+      if(wrap && !wrap.id.startsWith("synaps_") && wrap.querySelectorAll("button").length <= 2 && wrap.offsetHeight < 90){
+        gBody.appendChild(wrap);
+      } else {
+        const prevSel = genBtn.previousElementSibling;
+        const prevSeed = prevSel && prevSel.previousElementSibling;
+        [prevSeed, prevSel, genBtn].filter(Boolean).forEach(el => {
+          if(el && !el.id?.startsWith("synaps_")) gBody.appendChild(el);
+        });
+      }
+    }
+
+    // 3. Verwaiste/doppelte Legacy-Karten ausblenden, deren Controls schon umgezogen sind
+    for(const el of Array.from(document.querySelectorAll("body.rack-ui .card, body.rack-ui .panel, body.rack-ui .box, body.rack-ui section"))){
+      if(el.id && el.id.startsWith("synaps_")) continue;
+      const h = (el.querySelector("h2,h3,h4")?.textContent || "").trim();
+      if(/profil\s*&\s*render/i.test(h)){
+        const hasVisibleOwn = Array.from(el.querySelectorAll("button,select,input")).some(
+          c => c.offsetParent !== null && !c.closest("#synaps_job_mgr_rack,#synaps_gen_rack,#synaps_render_rack")
+        );
+        if(!hasVisibleOwn) el.style.display = "none";
+      }
+    }
+
+    // 4. Render-Block vor das Dock / Files-Grid schieben
+    const renderRack = document.getElementById("synaps_render_rack");
+    const filesGrid = document.getElementById("synaps_files_split_grid");
+    const anchor = filesGrid || dock;
+    if(renderRack && anchor && anchor.parentNode && renderRack.nextElementSibling !== anchor){
+      anchor.parentNode.insertBefore(renderRack, anchor);
+    }
+    if(rBody && !rBody.children.length){
+      const rBtns = Array.from(document.querySelectorAll("button")).filter(b => {
+        if(b.closest("#synaps_job_mgr_rack,#synaps_gen_rack,#synaps_dock")) return false;
+        return /^(test\/render flac|render \+ 60s mp3.*|job rendern|sync\s*->\s*db & dl)$/i.test((b.textContent || "").trim());
+      });
+      rBtns.forEach(b => rBody.appendChild(b));
+    }
+  }
+  setTimeout(synapsDedupAndGenRack, 500);
+  setTimeout(synapsDedupAndGenRack, 1700);
+
   rtLoadModules();
 
   rtLoadModules();
