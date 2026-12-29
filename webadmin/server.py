@@ -639,6 +639,37 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
     overflow-wrap: anywhere;
   }
 
+
+  /* === Live-Job-Status-Leiste === */
+  #synaps_job_status_bar {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:8px;
+    padding:5px 8px;
+    margin:6px 0 0 0;
+    background:#070c13;
+    border:1px solid #1e3046;
+    border-radius:2px;
+    font-size:11px;
+    color:#cbd5e1;
+  }
+  .synaps-led {
+    width:8px; height:8px; border-radius:50%;
+    background:#475569; flex:0 0 auto;
+    display:inline-block;
+  }
+  .synaps-led.run {
+    background:#38bdf8;
+    box-shadow:0 0 8px rgba(56,189,248,.9);
+    animation:synapsPulse 1.1s ease-in-out infinite;
+  }
+  .synaps-led.ok { background:#22c55e; box-shadow:0 0 6px rgba(34,197,94,.6); }
+  @keyframes synapsPulse {
+    0%,100% { opacity:1; transform:scale(1); }
+    50% { opacity:.35; transform:scale(.85); }
+  }
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
@@ -3196,6 +3227,67 @@ async function renderSelectedJob(){
 
   setTimeout(() => { synapsSetupShopSyncAndMail(); if(window.synapsRenderMailDirect) window.synapsRenderMailDirect(); }, 800);
 
+
+  function synapsEnsureJobStatusBar(){
+    const rRack = document.getElementById("synaps_render_rack");
+    if(!rRack) return null;
+    let bar = document.getElementById("synaps_job_status_bar");
+    if(!bar){
+      bar = document.createElement("div");
+      bar.id = "synaps_job_status_bar";
+      bar.innerHTML =
+        '<span id="synaps_job_led" class="synaps-led"></span>' +
+        '<span id="synaps_job_state" style="font-weight:700;letter-spacing:.04em;">IDLE</span>' +
+        '<span id="synaps_job_detail" style="color:#94a3b8;flex:1 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Prüfe aktive Jobs…</span>' +
+        '<span id="synaps_job_ts" style="color:#64748b;font-size:10px;"></span>';
+      rRack.appendChild(bar);
+    }
+    return bar;
+  }
+
+  let _synapsLastWasRunning = false;
+  async function synapsPollJobStatus(){
+    const bar = synapsEnsureJobStatusBar();
+    if(!bar) return;
+    const led = document.getElementById("synaps_job_led");
+    const st  = document.getElementById("synaps_job_state");
+    const det = document.getElementById("synaps_job_detail");
+    const ts  = document.getElementById("synaps_job_ts");
+    try{
+      const d = await fetch("/api/job_status?_=" + Date.now()).then(r => r.json());
+      if(d.running && Array.isArray(d.active) && d.active.length){
+        const top = d.active[0];
+        led.className = "synaps-led run";
+        st.textContent = "AKTIV (" + d.active.length + ")";
+        st.style.color = "#38bdf8";
+        det.textContent = top.cmd + " · PID " + top.pid + " · läuft seit " + top.etime;
+        det.title = top.args || top.cmd;
+        _synapsLastWasRunning = true;
+      } else {
+        led.className = "synaps-led ok";
+        st.textContent = "IDLE";
+        st.style.color = "#4ade80";
+        if(d.last_done && d.last_done.finished_at){
+          const tag = d.last_done.ok === false ? "ERR" : "OK";
+          det.textContent = "Zuletzt fertig (" + tag + "): " + (d.last_done.name || "-") + " · " + d.last_done.finished_at;
+        } else {
+          det.textContent = "Kein aktiver Render- oder Publish-Job.";
+        }
+        // Wenn ein Job gerade fertig wurde, Mail- & File-Status einmal auffrischen
+        if(_synapsLastWasRunning){
+          _synapsLastWasRunning = false;
+          if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
+        }
+      }
+      if(ts && d.ts) ts.textContent = "Stand " + d.ts;
+    }catch(_){
+      if(st) st.textContent = "OFFLINE";
+    }
+  }
+
+  setTimeout(synapsPollJobStatus, 900);
+  setInterval(synapsPollJobStatus, 3000);
+
   rtLoadModules();
 
   rtLoadModules();
@@ -3622,6 +3714,55 @@ class Handler(BaseHTTPRequestHandler):
                         "ts": data.get("ts", ""),
                     })
             self._send_json(200, {"ok": True, "presets": items})
+            return
+        elif path == "/api/job_status":
+            import subprocess as _sp, time as _time, datetime as _dt
+            active = []
+            try:
+                out = _sp.check_output(
+                    ["ps", "-eo", "pid,etime,comm,args", "--no-headers"],
+                    text=True, timeout=3
+                )
+                patterns = ("synaps_binaural_render", "publish_release.sh", "job_generator", "ffmpeg", "rsync")
+                for line in out.splitlines():
+                    low = line.lower()
+                    if "grep" in low or "server.py" in low:
+                        continue
+                    if any(pat in low for pat in patterns):
+                        parts = line.strip().split(None, 3)
+                        if len(parts) >= 3:
+                            pid, etime, comm = parts[0], parts[1], parts[2]
+                            args = parts[3][:120] if len(parts) > 3 else comm
+                            active.append({"pid": pid, "etime": etime, "cmd": comm, "args": args})
+            except Exception:
+                pass
+
+            last_done = None
+            try:
+                st_file = Path("/tmp/synaps_job_status.json")
+                if st_file.exists():
+                    last_done = json.loads(st_file.read_text(encoding="utf-8"))
+                else:
+                    wdir = Path("/opt/synapsBINAURAL/waves")
+                    if wdir.is_dir():
+                        cand = sorted(
+                            [f for f in wdir.rglob("*") if f.is_file() and f.suffix in (".flac", ".mp3", ".wav", ".zip", ".json")],
+                            key=lambda x: x.stat().st_mtime, reverse=True
+                        )
+                        if cand:
+                            top = cand[0]
+                            ts = _dt.datetime.fromtimestamp(top.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+                            last_done = {"name": top.name, "finished_at": ts, "ok": True, "source": "waves"}
+            except Exception:
+                pass
+
+            self._send_json(200, {
+                "ok": True,
+                "running": len(active) > 0,
+                "active": active,
+                "last_done": last_done,
+                "ts": _dt.datetime.now().strftime("%H:%M:%S"),
+            })
             return
         elif path == "/api/rack_telemetry":
             import socket, subprocess as _sp
