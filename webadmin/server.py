@@ -3499,6 +3499,38 @@ async function renderSelectedJob(){
   setTimeout(synapsMoveShopSyncToFiles, 950);
   setTimeout(synapsMoveShopSyncToFiles, 2400);
 
+
+  function synapsFilterShopSyncDropdown(){
+    const sel = document.getElementById("shop_pkg_sel");
+    const localRack = document.getElementById("synaps_files_local_rack");
+    if(!sel || !localRack) return;
+
+    // Pakete sammeln, die im lokalen Rack als "In Shop" markiert sind
+    const inShop = new Set();
+    for(const row of Array.from(localRack.querySelectorAll("div,li,tr"))){
+      const txt = row.textContent || "";
+      if(/\bin\s+shop\b/i.test(txt) && !/nicht\s+in\s+shop/i.test(txt)){
+        const m = txt.match(/\b(synapsBINAURAL_\d+|bnr_dual_fx_\d+|delta_tiefenstrom_\w+)\b/);
+        if(m) inShop.add(m[1]);
+      }
+    }
+
+    const opts = Array.from(sel.options);
+    if(!opts.length || !inShop.size) return;
+
+    const remaining = opts.filter(o => !inShop.has(o.value));
+    if(remaining.length){
+      const cur = sel.value;
+      sel.innerHTML = remaining.map(o => '<option value="' + o.value + '">' + o.textContent + '</option>').join("");
+      if(remaining.some(o => o.value === cur)) sel.value = cur;
+    } else {
+      sel.innerHTML = '<option value="">-- Alle Pakete im Shop --</option>';
+    }
+  }
+
+  setTimeout(synapsFilterShopSyncDropdown, 1200);
+  setTimeout(synapsFilterShopSyncDropdown, 2800);
+
   rtLoadModules();
 
   rtLoadModules();
