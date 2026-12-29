@@ -3396,6 +3396,109 @@ async function renderSelectedJob(){
   window.synapsRenderMailDirect = synapsRenderMailDirect;
   setTimeout(() => { synapsSetupShopSyncAndMail(); synapsRenderMailDirect(); }, 600);
 
+
+  async function synapsMoveShopSyncToFiles(){
+    const localRack = document.getElementById("synaps_files_local_rack");
+    const mailRack  = document.getElementById("synaps_files_mail_rack");
+    const renderRack = document.getElementById("synaps_render_rack");
+    if(!localRack) return;
+
+    // 1. Bestehende Shop-Sync-Bar aus dem Render-Rack nach Files Lokal verschieben
+    let bar = document.getElementById("synaps_shop_sync_bar");
+    if(!bar){
+      bar = document.createElement("div");
+      bar.id = "synaps_shop_sync_bar";
+      bar.className = "synaps-subbar";
+      bar.innerHTML =
+        '<span class="synaps-subbar-label">Shop-Sync</span>' +
+        '<select id="shop_pkg_sel" style="min-width:200px;"></select>' +
+        '<button type="button" id="shop_sync_btn">Auf Shop syncen</button>' +
+        '<span id="shop_sync_status" class="synaps-rack-badge">idle</span>';
+    }
+    const h4 = localRack.querySelector("h4");
+    if(h4){
+      h4.insertAdjacentElement("afterend", bar);
+    } else {
+      localRack.prepend(bar);
+    }
+    bar.style.margin = "6px 8px";
+
+    // 2. Paket-Dropdown sauber aus /api/wave_packages (ohne .manifest) füllen
+    const sel = document.getElementById("shop_pkg_sel");
+    if(sel){
+      const prev = sel.value;
+      const pkgs = new Set();
+      try{
+        const pd = await fetch("/api/wave_packages?_=" + Date.now()).then(r => r.json());
+        if(Array.isArray(pd.packages)){
+          pd.packages.forEach(n => {
+            if(n && !String(n).endsWith(".manifest")) pkgs.add(String(n));
+          });
+        }
+      }catch(_){}
+      const list = Array.from(pkgs).sort();
+      if(list.length){
+        sel.innerHTML = list.map(n => '<option value="' + n + '">' + n + '</option>').join("");
+        if(prev && list.includes(prev)) sel.value = prev;
+      }
+    }
+
+    // 3. Listener nur einmal binden
+    const btn = document.getElementById("shop_sync_btn");
+    if(btn && !btn.dataset.filesBound){
+      btn.dataset.filesBound = "1";
+      btn.addEventListener("click", async () => {
+        const pkg = sel && sel.value;
+        const st = document.getElementById("shop_sync_status");
+        const pre = document.getElementById("synaps_dock_pre");
+        if(!pkg) return;
+        st.textContent = "syncing"; st.className = "synaps-rack-badge";
+        if(pre){ pre.textContent += "[shop-sync] Starte " + pkg + "...\n"; pre.scrollTop = pre.scrollHeight; }
+        try{
+          const r = await fetch("/api/publish_release", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body: JSON.stringify({package: pkg})
+          }).then(x => x.json());
+          st.textContent = r.ok ? "synced" : ("err:" + (r.rc ?? "?"));
+          st.className = "synaps-rack-badge " + (r.ok ? "ok" : "warn");
+          if(pre){ pre.textContent += (r.output || JSON.stringify(r)) + "\n"; pre.scrollTop = pre.scrollHeight; }
+          if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
+          if(typeof synapsPollJobStatus === "function") synapsPollJobStatus();
+        }catch(e){
+          st.textContent = "err"; st.className = "synaps-rack-badge warn";
+          if(pre){ pre.textContent += "[shop-sync] Fehler: " + e.message + "\n"; }
+        }
+      });
+    }
+
+    // 4. Rechts im Mail-Rack eine kompakte Status-/Sync-Zeile ergänzen
+    if(mailRack && !document.getElementById("synaps_mail_sync_bar")){
+      const mBar = document.createElement("div");
+      mBar.id = "synaps_mail_sync_bar";
+      mBar.className = "synaps-subbar";
+      mBar.style.margin = "6px 8px";
+      mBar.innerHTML =
+        '<span class="synaps-subbar-label">Mail-Ziel</span>' +
+        '<span style="font-family:monospace;font-size:11px;color:#94a3b8;">/srv/synapslabs/releases</span>' +
+        '<button type="button" id="mail_sync_now_btn" style="margin-left:auto;">Aktualisieren</button>';
+      const mh4 = mailRack.querySelector("h4");
+      if(mh4) mh4.insertAdjacentElement("afterend", mBar);
+      document.getElementById("mail_sync_now_btn")?.addEventListener("click", () => {
+        if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
+      });
+    }
+
+    // Falls im Render-Rack noch ein leeres Wrap zurückblieb, aufräumen
+    if(renderRack){
+      renderRack.querySelectorAll(".synaps-subbar").forEach(el => {
+        if(!el.children.length) el.remove();
+      });
+    }
+  }
+
+  setTimeout(synapsMoveShopSyncToFiles, 950);
+  setTimeout(synapsMoveShopSyncToFiles, 2400);
+
   rtLoadModules();
 
   rtLoadModules();
