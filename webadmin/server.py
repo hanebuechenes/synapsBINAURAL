@@ -2092,12 +2092,14 @@ class Handler(BaseHTTPRequestHandler):
             pg_products = None
             pg_assets = None
             try:
-                out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT (SELECT count(*) FROM products), (SELECT count(*) FROM product_assets);\""], text=True, timeout=3).strip()
-                parts = out.split("|")
-                if len(parts) == 2:
-                    pg_products, pg_assets = int(parts[0]), int(parts[1])
-            except Exception:
-                pass
+                p_out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT count(*) FROM products;\""], text=True, timeout=3).strip().splitlines()
+                a_out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT count(*) FROM product_assets;\""], text=True, timeout=3).strip().splitlines()
+                if p_out:
+                    pg_products = int(p_out[-1])
+                if a_out:
+                    pg_assets = int(a_out[-1])
+            except Exception as _pg_err:
+                lines.append(f"pg_err={_pg_err}")
             pub_log = Path("/tmp/synaps_publish.log")
             pub_bytes = pub_log.stat().st_size if pub_log.is_file() else 0
             pub_tail = pub_log.read_text(encoding="utf-8", errors="replace")[-4000:] if pub_bytes else ""
