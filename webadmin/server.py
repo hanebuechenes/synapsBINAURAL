@@ -2007,11 +2007,19 @@ async function renderSelectedJob(){
       if(hdr && hdr.parentNode === document.body){ hdr.insertAdjacentElement('afterend', strip); }
       else { document.body.prepend(strip); }
     }
-    for(const el of document.querySelectorAll('pre,div,section')){
-      if(el.id !== 'synaps_dock_pre' && (el.textContent || '').includes('(noch kein Log)') && el.offsetHeight < 260){
-        el.style.display = 'none';
+    function hideLegacyLogs(){
+      for(const el of document.querySelectorAll('pre,div,section')){
+        if(el.id === 'synaps_dock_pre' || el.closest('#synaps_dock')) continue;
+        const txt = (el.textContent || '');
+        if((txt.includes('(noch kein Log)') || txt.trim() === 'LOG (LIVE)') && el.offsetHeight < 520){
+          const box = el.closest('.card,.panel,.box,section') || el;
+          box.style.display = 'none';
+        }
       }
     }
+    hideLegacyLogs();
+    setTimeout(hideLegacyLogs, 600);
+    setTimeout(hideLegacyLogs, 2000);
   }
   const pre = document.getElementById("synaps_dock_pre");
   const hdl = document.getElementById("synaps_dock_handle");
@@ -2673,13 +2681,17 @@ class Handler(BaseHTTPRequestHandler):
             snap.write_text(json.dumps(body, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             resp = {"ok": True, "saved": str(snap)}
             if isinstance(body, dict) and body.get("action") == "save_preset":
-                pdir = rt_dir / "presets"
-                pdir.mkdir(parents=True, exist_ok=True)
-                import time as _t
-                mname = re.sub(r"[^A-Za-z0-9_-]", "_", str(body.get("module") or "module"))
-                pfile = pdir / f"{mname}_{int(_t.time())}.json"
-                pfile.write_text(json.dumps(body, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-                resp["preset"] = str(pfile)
+                try:
+                    import re as _re, time as _t
+                    pdir = rt_dir / "presets"
+                    pdir.mkdir(parents=True, exist_ok=True)
+                    mname = _re.sub(r"[^A-Za-z0-9_-]", "_", str(body.get("module") or "module"))
+                    pfile = pdir / f"{mname}_{int(_t.time())}.json"
+                    pfile.write_text(json.dumps(body, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                    resp["preset"] = str(pfile)
+                except Exception as _pe:
+                    resp["ok"] = False
+                    resp["preset_error"] = str(_pe)
             self._send_json(200, resp)
             return
         elif path == "/api/publish":
