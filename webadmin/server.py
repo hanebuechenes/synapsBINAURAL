@@ -3154,10 +3154,13 @@ async function renderSelectedJob(){
         st.textContent = "syncing"; st.className = "synaps-rack-badge";
         if(pre){ pre.textContent += "[shop-sync] Starte " + pkg + "...\n"; pre.scrollTop = pre.scrollHeight; }
         try{
-          const r = await fetch("/api/publish_release", {
+          const resp = await fetch("/api/publish_release", {
             method:"POST", headers:{"Content-Type":"application/json"},
             body: JSON.stringify({package: pkg})
-          }).then(x => x.json());
+          });
+          const raw = await resp.text();
+          let r = { ok: false, rc: resp.status, output: raw || "(leere Antwort vom Server)" };
+          try { if(raw) r = JSON.parse(raw); } catch(_) {}
           st.textContent = r.ok ? "synced" : ("err:" + (r.rc ?? "?"));
           st.className = "synaps-rack-badge " + (r.ok ? "ok" : "warn");
           if(pre){ pre.textContent += (r.output || JSON.stringify(r)) + "\n"; pre.scrollTop = pre.scrollHeight; }
@@ -3246,10 +3249,13 @@ async function renderSelectedJob(){
         st.textContent = "syncing"; st.className = "synaps-rack-badge";
         if(pre){ pre.textContent += "[shop-sync] Starte " + pkg + "...\n"; pre.scrollTop = pre.scrollHeight; }
         try{
-          const r = await fetch("/api/publish_release", {
+          const resp = await fetch("/api/publish_release", {
             method:"POST", headers:{"Content-Type":"application/json"},
             body: JSON.stringify({package: pkg})
-          }).then(x => x.json());
+          });
+          const raw = await resp.text();
+          let r = { ok: false, rc: resp.status, output: raw || "(leere Antwort vom Server)" };
+          try { if(raw) r = JSON.parse(raw); } catch(_) {}
           st.textContent = r.ok ? "synced" : ("err:" + (r.rc ?? "?"));
           st.className = "synaps-rack-badge " + (r.ok ? "ok" : "warn");
           if(pre){ pre.textContent += (r.output || JSON.stringify(r)) + "\n"; pre.scrollTop = pre.scrollHeight; }
@@ -3455,10 +3461,13 @@ async function renderSelectedJob(){
         st.textContent = "syncing"; st.className = "synaps-rack-badge";
         if(pre){ pre.textContent += "[shop-sync] Starte " + pkg + "...\n"; pre.scrollTop = pre.scrollHeight; }
         try{
-          const r = await fetch("/api/publish_release", {
+          const resp = await fetch("/api/publish_release", {
             method:"POST", headers:{"Content-Type":"application/json"},
             body: JSON.stringify({package: pkg})
-          }).then(x => x.json());
+          });
+          const raw = await resp.text();
+          let r = { ok: false, rc: resp.status, output: raw || "(leere Antwort vom Server)" };
+          try { if(raw) r = JSON.parse(raw); } catch(_) {}
           st.textContent = r.ok ? "synced" : ("err:" + (r.rc ?? "?"));
           st.className = "synaps-rack-badge " + (r.ok ? "ok" : "warn");
           if(pre){ pre.textContent += (r.output || JSON.stringify(r)) + "\n"; pre.scrollTop = pre.scrollHeight; }
@@ -4441,6 +4450,42 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(data, dict):
             data = {}
         self._cached_body = data
+        if path == "/api/publish_release":
+            import subprocess as _sp, re as _re, datetime as _dt
+            pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str((body or {}).get("package") or ""))
+            if not pkg:
+                self._send_json(400, {"ok": False, "error": "missing package"})
+                return
+            script = Path("/opt/synapsBINAURAL/bin/publish_release.sh")
+            if not script.exists():
+                self._send_json(500, {"ok": False, "error": f"script missing: {script}"})
+                return
+            try:
+                proc = _sp.Popen(["/bin/bash", str(script), pkg], stdout=_sp.PIPE, stderr=_sp.STDOUT, text=True)
+                out_txt, _ = proc.communicate(timeout=300)
+                ok = (proc.returncode == 0)
+                try:
+                    Path("/tmp/synaps_job_status.json").write_text(
+                        json.dumps({
+                            "name": "publish:" + pkg,
+                            "ok": ok,
+                            "rc": proc.returncode,
+                            "finished_at": _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            "source": "publish"
+                        }),
+                        encoding="utf-8"
+                    )
+                except Exception:
+                    pass
+                self._send_json(200 if ok else 500, {
+                    "ok": ok,
+                    "rc": proc.returncode,
+                    "package": pkg,
+                    "output": (out_txt or "")[-4000:]
+                })
+            except Exception as e:
+                self._send_json(500, {"ok": False, "error": str(e), "package": pkg})
+            return
         if path == "/api/jobs/generate":
             body = data if isinstance(data, dict) else {}
             mood = str(body.get("mood") or "theta_drift")
