@@ -4871,6 +4871,45 @@ class Handler(BaseHTTPRequestHandler):
             JOBS.mkdir(parents=True, exist_ok=True)
             (JOBS / name).write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             self._json(200, {"saved": name})
+        elif path == "/api/job_file":
+            import re as _re
+            jdir = Path("/opt/synapsBINAURAL/jobs")
+            jdir.mkdir(parents=True, exist_ok=True)
+            try:
+                payload = json.loads((raw or b"{}").decode("utf-8"))
+            except Exception:
+                self._json(400, {"ok": False, "error": "Ungültiges JSON"}); return
+            action = str(payload.get("action") or "save").strip().lower()
+            name = str(payload.get("name") or "").strip()
+            safe = _re.sub(r"[^A-Za-z0-9._-]", "_", Path(name).name) if name else ""
+            if not safe:
+                self._json(400, {"ok": False, "error": "Dateiname fehlt"}); return
+            if not safe.endswith(".json"):
+                safe += ".json"
+            target = (jdir / safe).resolve()
+            if not str(target).startswith(str(jdir.resolve()) + "/"):
+                self._json(400, {"ok": False, "error": "Ungültiger Pfad"}); return
+            if action == "save":
+                content = payload.get("content", "")
+                if not isinstance(content, str):
+                    content = json.dumps(content, indent=2, ensure_ascii=False)
+                target.write_text(content if content.endswith("\n") else content + "\n", encoding="utf-8")
+                self._json(200, {"ok": True, "saved": safe}); return
+            elif action == "rename":
+                new_name = str(payload.get("new_name") or "").strip()
+                new_safe = _re.sub(r"[^A-Za-z0-9._-]", "_", Path(new_name).name) if new_name else ""
+                if not new_safe:
+                    self._json(400, {"ok": False, "error": "Neuer Dateiname fehlt"}); return
+                if not new_safe.endswith(".json"):
+                    new_safe += ".json"
+                new_target = (jdir / new_safe).resolve()
+                if not str(new_target).startswith(str(jdir.resolve()) + "/"):
+                    self._json(400, {"ok": False, "error": "Ungültiger Zielpfad"}); return
+                if not target.is_file():
+                    self._json(404, {"ok": False, "error": "Quelldatei nicht gefunden"}); return
+                target.rename(new_target)
+                self._json(200, {"ok": True, "renamed": new_safe}); return
+            self._json(400, {"ok": False, "error": f"Unbekannte Aktion: {action}"}); return
         else:
             print(f"[404] {self.command} {self.path}", flush=True)
             self.send_response(404); self.end_headers()
