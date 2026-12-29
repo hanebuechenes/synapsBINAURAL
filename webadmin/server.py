@@ -1942,8 +1942,9 @@ async function renderSelectedJob(){
   document.body.classList.add("rack-ui");
   const strip = document.getElementById("synaps_rack_strip");
   const top = document.querySelector(".topbar,header,.header") || document.body.firstElementChild;
-  if(strip && document.body && strip.parentNode !== document.body){
-    document.body.appendChild(strip);
+  if(strip && document.body){
+    const hdr = document.querySelector('.topbar,header,.header');
+    if(hdr && hdr.parentNode){ hdr.insertAdjacentElement('afterend', strip); } else { document.body.prepend(strip); }
   }
   const pre = document.getElementById("synaps_dock_pre");
   const hdl = document.getElementById("synaps_dock_handle");
@@ -2271,7 +2272,7 @@ class Handler(BaseHTTPRequestHandler):
                     lines.append(f"pg_err={_pg_err}")
             pub_log = Path("/tmp/synaps_publish.log")
             pub_bytes = pub_log.stat().st_size if pub_log.is_file() else 0
-            pub_tail = pub_log.read_text(encoding="utf-8", errors="replace")[-4000:] if pub_bytes else ""
+            import re as _re; pub_tail = _re.sub(r"\x1b\[[0-9;]*m", "", pub_log.read_text(encoding="utf-8", errors="replace")[-4000:]) if pub_bytes else ""
             tdir = Path("/opt/synapsBINAURAL/tensors")
             tensors = []
             if tdir.is_dir():
