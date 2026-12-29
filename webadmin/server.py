@@ -3864,6 +3864,20 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
         elif path == "/api/publish_release":
+            import subprocess as _sp, re as _re, datetime as _dt
+            pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str((body or {}).get("package") or ""))
+            if not pkg:
+                self._send_json(400, {"ok": False, "error": "missing package"}); return
+            script = Path("/opt/synapsBINAURAL/bin/publish_release.sh")
+            if not script.exists():
+                self._send_json(500, {"ok": False, "error": "publish_release.sh missing"}); return
+            proc = _sp.Popen(["/bin/bash", str(script), pkg], stdout=_sp.PIPE, stderr=_sp.STDOUT, text=True)
+            out_txt, _ = proc.communicate(timeout=180)
+            try:
+                Path("/tmp/synaps_job_status.json").write_text(json.dumps({"name": "publish:" + pkg, "ok": proc.returncode == 0, "rc": proc.returncode, "finished_at": _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "source": "publish"}), encoding="utf-8")
+            except Exception:
+                pass
+            self._send_json(200 if proc.returncode == 0 else 500, {"ok": proc.returncode == 0, "rc": proc.returncode, "package": pkg, "output": (out_txt or "")[-4000:]}); return
         elif path == "/api/job_status":
             import subprocess as _sp, re as _re
         el    pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str((body or {}).get("package") or ""))
