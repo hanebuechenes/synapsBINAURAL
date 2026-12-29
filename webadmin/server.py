@@ -2923,23 +2923,32 @@ async function renderSelectedJob(){
       }
     }
 
-    // Falls kein sichtbarer "Job rendern"-Button existiert, einen an den gewählten Job-File koppeln
-    if(!document.getElementById("job_mgr_render_btn")){
-      const b = document.createElement("button");
-      b.id = "job_mgr_render_btn";
-      b.type = "button";
-      b.textContent = "Job-File rendern";
-      b.addEventListener("click", () => {
-        const name = jobSel && jobSel.value ? jobSel.value : "";
+    // Redundanten Wrapper entfernen, falls vorhanden
+    document.getElementById("job_mgr_render_btn")?.remove();
+
+    // Bestehenden "Job rendern"-Button an job_mgr_sel koppeln (ohne doppelte Listener)
+    const renderBtn = Array.from(document.querySelectorAll("button")).find(
+      b => /job\s*rendern/i.test((b.textContent || "").trim())
+    );
+    if(renderBtn && !renderBtn.dataset.jobMgrBound){
+      renderBtn.dataset.jobMgrBound = "1";
+      renderBtn.addEventListener("click", () => {
+        const sel = document.getElementById("job_mgr_sel");
+        const name = sel && sel.value ? sel.value : "";
         if(!name) return;
-        const orig = Array.from(document.querySelectorAll("button")).find(
-          x => x !== b && /job\s*rendern/i.test((x.textContent || "").trim())
+        const legacySel = Array.from(document.querySelectorAll("select")).find(
+          s => s !== sel && /job/i.test(s.id || s.name || "")
         );
-        if(orig){ orig.click(); return; }
+        if(legacySel && Array.from(legacySel.options).some(o => o.value === name)){
+          legacySel.value = name;
+          legacySel.dispatchEvent(new Event("change", { bubbles: true }));
+        }
         const pre = document.getElementById("synaps_dock_pre");
-        if(pre){ pre.textContent += "[render-job] Ausgewählt: " + name + " (nutze Render-Trigger im Log/CLI)\n"; }
-      });
-      rBody.appendChild(b);
+        if(pre){
+          pre.textContent += "[render-job] Target aus job_mgr_sel: " + name + "\n";
+          pre.scrollTop = pre.scrollHeight;
+        }
+      }, true);
     }
 
     // Alte Platzhalter-Meldung im Mail-Rack entfernen, sobald echte Daten da sind
