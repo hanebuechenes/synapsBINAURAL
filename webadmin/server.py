@@ -2482,6 +2482,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         elif path == "/api/rack_telemetry":
             import socket, subprocess as _sp
+            if path == "/api/rack_presets":
+                pdir = Path("/opt/synapsBINAURAL/runtime/presets")
+                items = []
+                if pdir.is_dir():
+                    for f in sorted(pdir.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True)[:60]:
+                        try:
+                            data = json.loads(f.read_text(encoding="utf-8"))
+                        except Exception:
+                            data = {}
+                        items.append({"name": f.name, "module": data.get("module", ""), "params": data.get("params", {}), "ts": data.get("ts", "")})
+                self._send_json(200, {"ok": True, "presets": items})
+                return
             def _port_open(port):
                 try:
                     with socket.create_connection(("127.0.0.1", port), timeout=0.4):
