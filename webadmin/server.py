@@ -345,13 +345,13 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
     padding:8px 10px 230px 10px !important;
   }
   body.rack-ui > .topbar,
-  body.rack-ui > header { order:1 !important; margin:0 !important; }
-  body.rack-ui > #synaps_rack_strip, #synaps_rack_strip { width:100% !important; max-width:100% !important; box-sizing:border-box !important; flex:0 0 auto !important; order:2 !important; margin:0 0 8px 0 !important; display:grid !important; visibility:visible !important; opacity:1 !important; min-height:130px !important; overflow-x:auto !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:8px !important; }
+  body.rack-ui > header { order:unset !important; margin:0 !important; }
+  body.rack-ui > #synaps_rack_strip, #synaps_rack_strip { width:100% !important; max-width:100% !important; box-sizing:border-box !important; flex:0 0 auto !important; order:unset !important; margin:0 0 8px 0 !important; display:grid !important; visibility:visible !important; opacity:1 !important; min-height:130px !important; overflow-x:auto !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:8px !important; }
   body.rack-ui > .wrap,
   body.rack-ui > .container,
   body.rack-ui > .grid,
   body.rack-ui > main {
-    order:3 !important;
+    order:unset !important;
     display:grid !important;
     grid-template-columns:minmax(380px,1fr) minmax(420px,1.25fr) !important;
     gap:10px !important;
@@ -1942,9 +1942,18 @@ async function renderSelectedJob(){
   document.body.classList.add("rack-ui");
   const strip = document.getElementById("synaps_rack_strip");
   const top = document.querySelector(".topbar,header,.header") || document.body.firstElementChild;
-  if(strip && document.body){
+  if(document.body){
     const hdr = document.querySelector('.topbar,header,.header');
-    if(hdr && hdr.parentNode){ hdr.insertAdjacentElement('afterend', strip); } else { document.body.prepend(strip); }
+    if(hdr){ document.body.prepend(hdr); }
+    if(strip){
+      if(hdr && hdr.parentNode === document.body){ hdr.insertAdjacentElement('afterend', strip); }
+      else { document.body.prepend(strip); }
+    }
+    for(const el of document.querySelectorAll('pre,div,section')){
+      if(el.id !== 'synaps_dock_pre' && (el.textContent || '').includes('(noch kein Log)') && el.offsetHeight < 260){
+        el.style.display = 'none';
+      }
+    }
   }
   const pre = document.getElementById("synaps_dock_pre");
   const hdl = document.getElementById("synaps_dock_handle");
