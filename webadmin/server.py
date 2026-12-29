@@ -1364,12 +1364,14 @@ function renderOutputs(){
 }
 
 function isReleaseIdInShop(rid){
-  const shopSet = new Set(Array.isArray(window.SHOP_RELEASE_IDS) ? window.SHOP_RELEASE_IDS.map(String) : []);
-  if(!shopSet.size || !rid) return false;
-  const norm = String(rid).replace(/_/g, '-').toLowerCase();
-  for(const s of shopSet){
-    const sl = String(s).toLowerCase();
-    if(sl === String(rid).toLowerCase() || sl === norm || sl.replace(/_/g, '-') === norm) return true;
+  if(!rid) return false;
+  const norm = String(rid).trim().replace(/_/g, '-').toLowerCase();
+  const dynSet = window.__synapsShopSet;
+  if(dynSet && typeof dynSet.has === 'function' && dynSet.has(norm)) return true;
+  const shopArr = Array.isArray(window.SHOP_RELEASE_IDS) ? window.SHOP_RELEASE_IDS : [];
+  for(const s of shopArr){
+    const sl = String(s || '').trim().replace(/_/g, '-').toLowerCase();
+    if(sl && sl === norm) return true;
   }
   return false;
 }
@@ -3751,11 +3753,7 @@ async function renderSelectedJob(){
     return String(v || "").trim().toLowerCase().replace(/_/g, "-");
   }
   window.__synapsShopSet = window.__synapsShopSet || new Set();
-  if(typeof window.isReleaseIdInShop !== "function"){
-    window.isReleaseIdInShop = function(rid){
-      return window.__synapsShopSet.has(synapsNormPkgId(rid));
-    };
-  }
+  window.isReleaseIdInShop = isReleaseIdInShop;
 
   async function synapsRefreshShopBadges(){
     try{
@@ -3766,6 +3764,10 @@ async function renderSelectedJob(){
       const set = new Set(pkgs.map(synapsNormPkgId).filter(Boolean));
       if(!set.size) return;
       window.__synapsShopSet = set;
+      window.SHOP_RELEASE_IDS = Array.from(set);
+      if(typeof renderOutputs === "function"){
+        try{ renderOutputs(); }catch(_){}
+      }
 
       document.querySelectorAll(".out-group, [data-pkg], [data-package], .wave-pkg-card, .pkg-row, tr, li, div").forEach(el => {
         const rawPkg = el.dataset?.pkg || el.dataset?.package || "";
