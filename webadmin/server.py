@@ -500,6 +500,61 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
     font-size:10px !important;
   }
 
+
+  /* === Profil oben, Rendering + 2-Block-Files (Lokal / Mail) === */
+  #synaps_profile_rack,
+  #synaps_render_rack,
+  #synaps_files_local_rack,
+  #synaps_files_mail_rack {
+    background:linear-gradient(180deg,#0c131d 0%,#080d14 100%);
+    border:1px solid #1e3046;
+    border-radius:3px;
+    padding:8px 10px;
+    margin:0 0 8px 0;
+    box-shadow:inset 0 1px 0 rgba(56,189,248,.09),0 2px 6px rgba(0,0,0,.35);
+    min-width:0;
+  }
+  #synaps_profile_rack > h4,
+  #synaps_render_rack > h4,
+  #synaps_files_local_rack > h4,
+  #synaps_files_mail_rack > h4 {
+    position:relative;
+    margin:0 0 8px 0;
+    padding:0 0 5px 10px;
+    font-size:10.5px;
+    font-weight:700;
+    letter-spacing:.09em;
+    text-transform:uppercase;
+    color:#7dd3fc;
+    border-bottom:1px solid #18273a;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+  }
+  #synaps_profile_rack > h4::before,
+  #synaps_render_rack > h4::before,
+  #synaps_files_local_rack > h4::before,
+  #synaps_files_mail_rack > h4::before {
+    content:"";
+    position:absolute;
+    left:0;
+    top:2px;
+    width:4px;
+    height:10px;
+    border-radius:1px;
+    background:#38bdf8;
+    box-shadow:0 0 6px rgba(56,189,248,.55);
+  }
+  #synaps_files_split_grid {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+    margin:0 0 8px 0;
+  }
+  @media (max-width: 1100px) {
+    #synaps_files_split_grid { grid-template-columns:1fr; }
+  }
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
@@ -2297,6 +2352,71 @@ async function renderSelectedJob(){
   });
 
   rtLoadModules();
+
+  function synapsSplitBlocks(){
+    const rtRack = document.getElementById("synaps_rt_rack");
+    if(!rtRack || !rtRack.parentNode) return;
+    if(document.getElementById("synaps_profile_rack")) return;
+
+    const cards = Array.from(document.querySelectorAll("body.rack-ui .card, body.rack-ui .panel, body.rack-ui .box, body.rack-ui section"));
+    const profCard = cards.find(el => !el.id.startsWith("synaps_") && /profil\s*&\s*render/i.test((el.querySelector("h2,h3,h4")?.textContent || "")));
+    const outCard  = cards.find(el => !el.id.startsWith("synaps_") && /outputs/i.test((el.querySelector("h2,h3,h4")?.textContent || "")));
+
+    const profRack = document.createElement("div");
+    profRack.id = "synaps_profile_rack";
+    profRack.innerHTML = '<h4><span>Profil &amp; Job-Auswahl</span></h4><div id="synaps_profile_body"></div>';
+
+    const renderRack = document.createElement("div");
+    renderRack.id = "synaps_render_rack";
+    renderRack.innerHTML = '<h4><span>Rendering &amp; Publish</span></h4><div id="synaps_render_body"></div>';
+
+    const filesGrid = document.createElement("div");
+    filesGrid.id = "synaps_files_split_grid";
+    filesGrid.innerHTML =
+      '<div id="synaps_files_local_rack"><h4><span>Files · Lokal (./waves)</span></h4><div id="synaps_files_local_body"></div></div>' +
+      '<div id="synaps_files_mail_rack"><h4><span>Files · Mail (/srv/synapslabs/releases)</span></h4><div id="synaps_files_mail_body"></div></div>';
+
+    rtRack.insertAdjacentElement("afterend", profRack);
+    const dock = document.getElementById("synaps_dock");
+    if(dock && dock.parentNode){
+      dock.parentNode.insertBefore(renderRack, dock);
+      dock.parentNode.insertBefore(filesGrid, dock);
+    }
+
+    if(profCard){
+      const pBody = document.getElementById("synaps_profile_body");
+      const rBody = document.getElementById("synaps_render_body");
+      const children = Array.from(profCard.children).filter(c => !/^H[1-6]$/.test(c.tagName));
+      const splitIdx = children.findIndex(c => /render|sync\s*->\s*db|generieren/i.test(c.textContent || ""));
+      const pItems = splitIdx > 0 ? children.slice(0, splitIdx) : children.slice(0, 2);
+      const rItems = splitIdx > 0 ? children.slice(splitIdx) : children.slice(2);
+      pItems.forEach(n => pBody.appendChild(n));
+      rItems.forEach(n => rBody.appendChild(n));
+      profCard.style.display = "none";
+    }
+
+    if(outCard){
+      const lBody = document.getElementById("synaps_files_local_body");
+      const mBody = document.getElementById("synaps_files_mail_body");
+      const children = Array.from(outCard.children).filter(c => !/^H[1-6]$/.test(c.tagName));
+      let mailStart = -1;
+      children.forEach((c, idx) => {
+        if(/mail\s*pr[üu]fen|auf\s*mail|\/srv\/synapslabs\/releases/i.test(c.textContent || "") && mailStart === -1){
+          mailStart = idx;
+        }
+      });
+      if(mailStart > 0){
+        children.slice(0, mailStart).forEach(n => lBody.appendChild(n));
+        children.slice(mailStart).forEach(n => mBody.appendChild(n));
+      } else {
+        children.forEach(n => lBody.appendChild(n));
+      }
+      outCard.style.display = "none";
+    }
+  }
+  setTimeout(synapsSplitBlocks, 150);
+  setTimeout(synapsSplitBlocks, 900);
+
 
   async function rtRefreshPresets(selectName){
     const psel = document.getElementById("rt_preset_sel");
