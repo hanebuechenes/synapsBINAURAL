@@ -3657,6 +3657,23 @@ async function renderSelectedJob(){
   setTimeout(synapsHardFilterShopSync, 3500);
   setInterval(synapsHardFilterShopSync, 5000);
 
+
+  function synapsBindShopDropdownGuard(){
+    const sel = document.getElementById("shop_pkg_sel");
+    if(!sel || sel.dataset.guardBound) return;
+    sel.dataset.guardBound = "1";
+    const run = () => {
+      Array.from(sel.options).forEach(o => {
+        if(o.value.endsWith(".manifest")) o.remove();
+      });
+      if(typeof synapsHardFilterShopSync === "function") synapsHardFilterShopSync();
+    };
+    sel.addEventListener("focus", run);
+    sel.addEventListener("mousedown", run);
+    setInterval(run, 2500);
+  }
+  setTimeout(synapsBindShopDropdownGuard, 1000);
+
   rtLoadModules();
 
   rtLoadModules();
@@ -4151,20 +4168,48 @@ class Handler(BaseHTTPRequestHandler):
                             pkgs.add(stem.split("/")[0])
             in_shop = set()
             try:
-                # Falls server.py bereits eine Shop-Liste/Cache-Datei hat, mit einbeziehen
+                import json as _json, subprocess as _sp
                 for cand in (
                     Path("/opt/synapsBINAURAL/webadmin/shop_state.json"),
                     Path("/tmp/synaps_shop_state.json"),
                 ):
                     if cand.exists():
-                        import json as _json
                         sd = _json.loads(cand.read_text(encoding="utf-8"))
                         for k in (sd.get("in_shop") or []):
                             in_shop.add(str(k))
+                # Manifeste in ./waves auf Shop-/Publish-Marker prüfen
+                if wdir.is_dir():
+                    for mf in wdir.rglob("*.manifest.json"):
+                        try:
+                            md = _json.loads(mf.read_text(encoding="utf-8"))
+                            if md.get("in_shop") or md.get("published") or md.get("shop_id"):
+                                stem = mf.name[:-len(".manifest.json")]
+                                in_shop.add(stem)
+                        except Exception:
+                            pass
+                # Releases auf mail (_release.zip) als bereits ausgerollt mit aufnehmen
+                try:
+                    rout = _sp.check_output(
+                        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", "159.69.192.3",
+                         "ls /srv/synapslabs/releases/*_release.zip /srv/synapslabs/releases/_archive/*_release.zip 2>/dev/null || true"],
+                        text=True, timeout=4
+                    )
+                    for line in rout.splitlines():
+                        bn = Path(line.strip()).name
+                        if bn.endswith("_release.zip"):
+                            in_shop.add(bn[:-len("_release.zip")])
+                except Exception:
+                    pass
             except Exception:
                 pass
-            filtered_pkgs = sorted([k for k in pkgs if k not in in_shop])
-            self._send_json(200, {"ok": True, "packages": filtered_pkgs, "all_packages": sorted(pkgs), "in_shop": sorted(in_shop)})
+            base_pkgs = sorted([k for k in pkgs if not k.endswith(".manifest")])
+            filtered_pkgs = sorted([k for k in base_pkgs if k not in in_shop])
+            self._send_json(200, {
+                "ok": True,
+                "packages": filtered_pkgs,
+                "all_packages": base_pkgs,
+                "in_shop": sorted(in_shop),
+            })
             return
         elif path == "/api/rack_telemetry":
             import socket, subprocess as _sp
