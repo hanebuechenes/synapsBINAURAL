@@ -4318,7 +4318,7 @@ class Handler(BaseHTTPRequestHandler):
             source = "fallback"
             try:
                 sql = "SELECT slug FROM products WHERE is_published = true;"
-                cmd = ["su", "-", "postgres", "-c", f"psql -t -A -c {sql!r}"]
+                cmd = ["su", "-", "postgres", "-c", f"psql -d synaps_brain -t -A -c {sql!r}"]
                 out = _sp.check_output(cmd, text=True, stderr=_sp.DEVNULL, timeout=5)
                 for line in out.splitlines():
                     s = line.strip().lower().replace("_", "-")
