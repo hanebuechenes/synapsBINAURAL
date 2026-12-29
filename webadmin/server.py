@@ -640,35 +640,16 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
   }
 
 
-  /* === Live-Job-Status-Leiste === */
   #synaps_job_status_bar {
-    display:flex;
-    flex-wrap:wrap;
-    align-items:center;
-    gap:8px;
-    padding:5px 8px;
-    margin:6px 0 0 0;
-    background:#070c13;
-    border:1px solid #1e3046;
-    border-radius:2px;
-    font-size:11px;
-    color:#cbd5e1;
+    display:flex; flex-wrap:wrap; align-items:center; gap:8px;
+    padding:5px 8px; margin:6px 0 0 0;
+    background:#070c13; border:1px solid #1e3046; border-radius:2px;
+    font-size:11px; color:#cbd5e1;
   }
-  .synaps-led {
-    width:8px; height:8px; border-radius:50%;
-    background:#475569; flex:0 0 auto;
-    display:inline-block;
-  }
-  .synaps-led.run {
-    background:#38bdf8;
-    box-shadow:0 0 8px rgba(56,189,248,.9);
-    animation:synapsPulse 1.1s ease-in-out infinite;
-  }
+  .synaps-led { width:8px; height:8px; border-radius:50%; background:#475569; flex:0 0 auto; display:inline-block; }
+  .synaps-led.run { background:#38bdf8; box-shadow:0 0 8px rgba(56,189,248,.9); animation:synapsPulse 1.1s ease-in-out infinite; }
   .synaps-led.ok { background:#22c55e; box-shadow:0 0 6px rgba(34,197,94,.6); }
-  @keyframes synapsPulse {
-    0%,100% { opacity:1; transform:scale(1); }
-    50% { opacity:.35; transform:scale(.85); }
-  }
+  @keyframes synapsPulse { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.35; transform:scale(.85); } }
 
 </style>
 
@@ -3228,6 +3209,70 @@ async function renderSelectedJob(){
   setTimeout(() => { synapsSetupShopSyncAndMail(); if(window.synapsRenderMailDirect) window.synapsRenderMailDirect(); }, 800);
 
 
+  async function synapsSetupShopSyncAndMail(){
+    for(const b of Array.from(document.querySelectorAll("button"))){
+      if(/nfs\s*sync/i.test((b.textContent || "").trim())) b.style.display = "none";
+    }
+    const rBody = document.getElementById("synaps_render_body");
+    if(rBody && !document.getElementById("synaps_shop_sync_bar")){
+      const bar = document.createElement("div");
+      bar.id = "synaps_shop_sync_bar";
+      bar.className = "synaps-subbar";
+      bar.innerHTML =
+        '<span class="synaps-subbar-label">Shop-Sync</span>' +
+        '<select id="shop_pkg_sel" style="min-width:210px;"></select>' +
+        '<button type="button" id="shop_sync_btn">Auf Shop syncen</button>' +
+        '<span id="shop_sync_status" class="synaps-rack-badge">idle</span>';
+      rBody.appendChild(bar);
+
+      const sel = document.getElementById("shop_pkg_sel");
+      const names = new Set(["synapsBINAURAL_02", "synapsBINAURAL_03", "bnr_dual_fx_01", "delta_tiefenstrom_60m"]);
+      document.querySelectorAll("#synaps_files_local_rack *").forEach(el => {
+        const t = (el.textContent || "").trim();
+        const m = t.match(/\b(synapsBINAURAL_\d+|bnr_dual_fx_\d+|delta_tiefenstrom_\w+)\b/);
+        if(m && el.children.length === 0) names.add(m[1]);
+      });
+      sel.innerHTML = Array.from(names).sort().map(n => '<option value="' + n + '">' + n + '</option>').join("");
+
+      document.getElementById("shop_sync_btn").addEventListener("click", async () => {
+        const pkg = sel.value;
+        const st = document.getElementById("shop_sync_status");
+        const pre = document.getElementById("synaps_dock_pre");
+        if(!pkg) return;
+        st.textContent = "syncing"; st.className = "synaps-rack-badge";
+        if(pre){ pre.textContent += "[shop-sync] Starte " + pkg + "...\n"; pre.scrollTop = pre.scrollHeight; }
+        try{
+          const r = await fetch("/api/publish_release", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body: JSON.stringify({package: pkg})
+          }).then(x => x.json());
+          st.textContent = r.ok ? "synced" : ("err:" + (r.rc ?? "?"));
+          st.className = "synaps-rack-badge " + (r.ok ? "ok" : "warn");
+          if(pre){ pre.textContent += (r.output || JSON.stringify(r)) + "\n"; pre.scrollTop = pre.scrollHeight; }
+          if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
+          if(typeof synapsPollJobStatus === "function") synapsPollJobStatus();
+        }catch(e){
+          st.textContent = "err"; st.className = "synaps-rack-badge warn";
+          if(pre){ pre.textContent += "[shop-sync] Fehler: " + e.message + "\n"; }
+        }
+      });
+    }
+
+    const mRack = document.getElementById("synaps_files_mail_rack");
+    if(mRack && !document.getElementById("synaps_mail_arch_toggle")){
+      const h4 = mRack.querySelector("h4");
+      if(h4){
+        const lbl = document.createElement("label");
+        lbl.style.cssText = "font-size:10px;color:#94a3b8;display:inline-flex;align-items:center;gap:4px;margin-left:auto;margin-right:6px;cursor:pointer;";
+        lbl.innerHTML = '<input type="checkbox" id="synaps_mail_arch_toggle"> + _archive';
+        h4.insertBefore(lbl, document.getElementById("synaps_mail_refresh_btn") || null);
+        lbl.querySelector("input").addEventListener("change", () => {
+          if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
+        });
+      }
+    }
+  }
+
   function synapsEnsureJobStatusBar(){
     const rRack = document.getElementById("synaps_render_rack");
     if(!rRack) return null;
@@ -3273,7 +3318,6 @@ async function renderSelectedJob(){
         } else {
           det.textContent = "Kein aktiver Render- oder Publish-Job.";
         }
-        // Wenn ein Job gerade fertig wurde, Mail- & File-Status einmal auffrischen
         if(_synapsLastWasRunning){
           _synapsLastWasRunning = false;
           if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
@@ -3285,7 +3329,7 @@ async function renderSelectedJob(){
     }
   }
 
-  setTimeout(synapsPollJobStatus, 900);
+  setTimeout(() => { synapsSetupShopSyncAndMail(); synapsPollJobStatus(); }, 800);
   setInterval(synapsPollJobStatus, 3000);
 
   rtLoadModules();
@@ -3716,7 +3760,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "presets": items})
             return
         elif path == "/api/job_status":
-            import subprocess as _sp, time as _time, datetime as _dt
+            import subprocess as _sp, datetime as _dt
             active = []
             try:
                 out = _sp.check_output(
