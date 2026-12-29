@@ -555,6 +555,24 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
     #synaps_files_split_grid { grid-template-columns:1fr; }
   }
 
+
+  .synaps-subbar {
+    display:flex; flex-wrap:wrap; align-items:center; gap:6px;
+    padding:6px 8px; margin:0 0 7px 0;
+    background:#070c13; border:1px solid #18273a; border-radius:2px;
+  }
+  .synaps-subbar-label {
+    font-size:10px; text-transform:uppercase; letter-spacing:.08em;
+    color:#64748b; margin-right:4px;
+  }
+  .synaps-mail-row {
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+    padding:5px 7px; margin-bottom:5px;
+    background:#0a1019; border:1px solid #1b2b40; border-radius:2px;
+    font-size:11px;
+  }
+  .synaps-mail-meta { color:#94a3b8; font-size:10px; white-space:nowrap; }
+
 </style>
 
 <header class="top-header" style="grid-column:1/-1;margin-bottom:14px;">
@@ -2353,6 +2371,19 @@ async function renderSelectedJob(){
 
   rtLoadModules();
 
+  function synapsMoveControlsByText(root, predicate, target){
+    if(!root || !target) return;
+    const nodes = Array.from(root.querySelectorAll("div,p,form,fieldset,label,button,select,input"));
+    const matches = nodes.filter(el => {
+      if(el === root || el === target || target.contains(el)) return false;
+      if(el.closest(".synaps-subbar") && el.parentElement === root) return false;
+      return predicate(el);
+    });
+    // Nur top-level passende Gruppen verschieben
+    const tops = matches.filter(el => !matches.some(other => other !== el && other.contains(el)));
+    tops.forEach(el => target.appendChild(el));
+  }
+
   function synapsSplitBlocks(){
     const rtRack = document.getElementById("synaps_rt_rack");
     if(!rtRack || !rtRack.parentNode) return;
@@ -2390,8 +2421,24 @@ async function renderSelectedJob(){
       const splitIdx = children.findIndex(c => /render|sync\s*->\s*db|generieren/i.test(c.textContent || ""));
       const pItems = splitIdx > 0 ? children.slice(0, splitIdx) : children.slice(0, 2);
       const rItems = splitIdx > 0 ? children.slice(splitIdx) : children.slice(2);
-      pItems.forEach(n => pBody.appendChild(n));
-      rItems.forEach(n => rBody.appendChild(n));
+      pBody.innerHTML = '<div class="synaps-subbar" id="synaps_job_io_bar"><span class="synaps-subbar-label">Job-Datei</span></div>';
+      rBody.innerHTML =
+        '<div class="synaps-subbar" id="synaps_render_profile_bar"><span class="synaps-subbar-label">Profil &amp; Render</span></div>' +
+        '<div class="synaps-subbar" id="synaps_render_gen_bar"><span class="synaps-subbar-label">Seed &amp; Publish</span></div>';
+      const ioBar = document.getElementById("synaps_job_io_bar");
+      const rpBar = document.getElementById("synaps_render_profile_bar");
+      const rgBar = document.getElementById("synaps_render_gen_bar");
+      pItems.forEach(n => {
+        const txt = (n.textContent || "");
+        if(/job\s*laden|job\s*speichern|job-file/i.test(txt) && !/generieren/i.test(txt)){
+          ioBar.appendChild(n);
+        } else if(/test\/render|flac|mp3|nfs\s*sync|job\s*rendern/i.test(txt)){
+          rpBar.appendChild(n);
+        } else {
+          rgBar.appendChild(n);
+        }
+      });
+      rItems.forEach(n => rgBar.appendChild(n));
       profCard.style.display = "none";
     }
 
@@ -2418,8 +2465,21 @@ async function renderSelectedJob(){
   setTimeout(synapsSplitBlocks, 900);
 
   async function synapsFillMailRack(){
+    const mRack = document.getElementById("synaps_files_mail_rack");
     const mBody = document.getElementById("synaps_files_mail_body");
-    if(!mBody) return;
+    if(!mRack || !mBody) return;
+    if(!document.getElementById("synaps_mail_refresh_btn")){
+      const h4 = mRack.querySelector("h4");
+      if(h4){
+        const btn = document.createElement("button");
+        btn.id = "synaps_mail_refresh_btn";
+        btn.type = "button";
+        btn.textContent = "Mail prüfen";
+        btn.style.padding = "2px 7px";
+        btn.addEventListener("click", () => synapsFillMailRack());
+        h4.appendChild(btn);
+      }
+    }
     // Falls im DOM schon ein Mail-Container steckt, zuerst rüberziehen
     const outCard = document.querySelector("#synaps_files_local_rack");
     if(outCard){
@@ -2438,9 +2498,12 @@ async function renderSelectedJob(){
       const t = await fetch("/api/rack_telemetry?_=" + Date.now()).then(r => r.json());
       const rows = Array.isArray(t.mail_releases) ? t.mail_releases : [];
       if(rows.length){
-        mBody.innerHTML = rows.map(it =>
-          '<div class="synaps-rack-row"><span>' + (it.name || it) + '</span><span class="synaps-rack-badge ok">auf mail</span></div>'
-        ).join("");
+        mBody.innerHTML = rows.map(it => {
+          const nm = it.name || it;
+          const sz = it.size ? (Number(it.size)/1048576 >= 1 ? (Number(it.size)/1048576).toFixed(1)+" MB" : it.size+" B") : "";
+          const meta = [sz, it.mtime || ""].filter(Boolean).join(" · ");
+          return '<div class="synaps-mail-row"><span>' + nm + '</span><span class="synaps-mail-meta">' + meta + '</span><span class="synaps-rack-badge ok">mail</span></div>';
+        }).join("");
       } else if(!mBody.children.length){
         mBody.innerHTML = '<div style="font-size:11px;color:#64748b;">Mail-Releases über „Mail prüfen“ im Outputs-Bereich laden oder via SSH prüfen.</div>';
       }
