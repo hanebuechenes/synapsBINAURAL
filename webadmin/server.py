@@ -2369,6 +2369,147 @@ async function renderSelectedJob(){
     rtSchedulePush();
   });
 
+  function synapsSplitBlocks(){
+    const rtRack = document.getElementById("synaps_rt_rack");
+    if(!rtRack || !rtRack.parentNode) return;
+    if(document.getElementById("synaps_profile_rack")) return;
+
+    const cards = Array.from(document.querySelectorAll("body.rack-ui .card, body.rack-ui .panel, body.rack-ui .box, body.rack-ui section"));
+    const profCard = cards.find(el => !el.id.startsWith("synaps_") && /profil\s*&\s*render/i.test((el.querySelector("h2,h3,h4")?.textContent || "")));
+    const outCard  = cards.find(el => !el.id.startsWith("synaps_") && /outputs/i.test((el.querySelector("h2,h3,h4")?.textContent || "")));
+
+    const profRack = document.createElement("div");
+    profRack.id = "synaps_profile_rack";
+    profRack.innerHTML =
+      '<h4><span>Profil &amp; Job-Auswahl</span></h4>' +
+      '<div class="synaps-subbar" id="synaps_job_io_bar"><span class="synaps-subbar-label">Job-Datei</span></div>';
+
+    const renderRack = document.createElement("div");
+    renderRack.id = "synaps_render_rack";
+    renderRack.innerHTML =
+      '<h4><span>Rendering &amp; Publish</span></h4>' +
+      '<div class="synaps-subbar" id="synaps_render_profile_bar"><span class="synaps-subbar-label">Render</span></div>' +
+      '<div class="synaps-subbar" id="synaps_render_gen_bar"><span class="synaps-subbar-label">Seed &amp; Publish</span></div>';
+
+    const filesGrid = document.createElement("div");
+    filesGrid.id = "synaps_files_split_grid";
+    filesGrid.innerHTML =
+      '<div id="synaps_files_local_rack"><h4><span>Files · Lokal (./waves)</span></h4><div id="synaps_files_local_body"></div></div>' +
+      '<div id="synaps_files_mail_rack"><h4><span>Files · Mail (/srv/synapslabs/releases)</span></h4><div id="synaps_files_mail_body"></div></div>';
+
+    rtRack.insertAdjacentElement("afterend", profRack);
+    const dock = document.getElementById("synaps_dock");
+    if(dock && dock.parentNode){
+      dock.parentNode.insertBefore(renderRack, dock);
+      dock.parentNode.insertBefore(filesGrid, dock);
+    }
+
+    const ioBar = document.getElementById("synaps_job_io_bar");
+    const rpBar = document.getElementById("synaps_render_profile_bar");
+    const rgBar = document.getElementById("synaps_render_gen_bar");
+
+    // Controls aus den Bars (falls schon verschoben) oder aus profCard gezielt einsammeln
+    const pool = [];
+    if(profCard){
+      pool.push(...Array.from(profCard.children).filter(c => !/^H[1-6]$/.test(c.tagName)));
+    }
+    [ioBar, rpBar, rgBar].forEach(bar => {
+      if(!bar) return;
+      Array.from(bar.children).forEach(c => {
+        if(!c.classList.contains("synaps-subbar-label")) pool.push(c);
+      });
+    });
+
+    pool.forEach(n => {
+      const txt = (n.textContent || "");
+      const hasFileIO = /job-file|job\s*laden|job\s*speichern/i.test(txt) && !/generieren/i.test(txt);
+      const hasRender = /test\/render|flac|mp3|nfs\s*sync|job\s*rendern/i.test(txt);
+      if(hasFileIO && ioBar) ioBar.appendChild(n);
+      else if(hasRender && rpBar) rpBar.appendChild(n);
+      else if(rgBar) rgBar.appendChild(n);
+    });
+    if(profCard) profCard.style.display = "none";
+
+    if(outCard){
+      const lBody = document.getElementById("synaps_files_local_body");
+      const mBody = document.getElementById("synaps_files_mail_body");
+      const children = Array.from(outCard.children).filter(c => !/^H[1-6]$/.test(c.tagName));
+      let mailStart = -1;
+      children.forEach((c, idx) => {
+        if(/mail\s*pr[üu]fen|auf\s*mail|\/srv\/synapslabs\/releases/i.test(c.textContent || "") && mailStart === -1){
+          mailStart = idx;
+        }
+      });
+      if(mailStart > 0){
+        children.slice(0, mailStart).forEach(n => lBody.appendChild(n));
+        children.slice(mailStart).forEach(n => mBody.appendChild(n));
+      } else {
+        children.forEach(n => lBody.appendChild(n));
+      }
+      outCard.style.display = "none";
+    }
+  }
+
+  function synapsFormatBytes(b){
+    const n = Number(b);
+    if(!Number.isFinite(n) || n <= 0) return "";
+    if(n >= 1073741824) return (n/1073741824).toFixed(2) + " GB";
+    if(n >= 1048576) return (n/1048576).toFixed(1) + " MB";
+    if(n >= 1024) return (n/1024).toFixed(1) + " KB";
+    return n + " B";
+  }
+
+  function synapsFormatTs(mt){
+    if(typeof mt === "number" && Number.isFinite(mt)){
+      const d = new Date(mt * 1000);
+      return d.toISOString().replace("T", " ").slice(0, 16);
+    }
+    return String(mt || "");
+  }
+
+  async function synapsFillMailRack(){
+    const mRack = document.getElementById("synaps_files_mail_rack");
+    const mBody = document.getElementById("synaps_files_mail_body");
+    if(!mRack || !mBody) return;
+    if(!document.getElementById("synaps_mail_refresh_btn")){
+      const h4 = mRack.querySelector("h4");
+      if(h4){
+        const btn = document.createElement("button");
+        btn.id = "synaps_mail_refresh_btn";
+        btn.type = "button";
+        btn.textContent = "Mail prüfen";
+        btn.style.padding = "2px 7px";
+        btn.addEventListener("click", () => synapsFillMailRack());
+        h4.appendChild(btn);
+      }
+    }
+    try{
+      const mr = await fetch("/api/mail_releases?_=" + Date.now()).then(x => x.json());
+      const rows = Array.isArray(mr.packages) ? mr.packages : (Array.isArray(mr.files) ? mr.files : []);
+      if(rows.length){
+        const dirInfo = mr.dir ? '<div class="synaps-mail-meta" style="margin-bottom:6px;">' + mr.dir + ' · ' + rows.length + ' Dateien</div>' : '';
+        mBody.innerHTML = dirInfo + rows.map(it => {
+          const nm = it.name || it;
+          const sz = synapsFormatBytes(it.size_bytes ?? it.size);
+          const ts = synapsFormatTs(it.mtime);
+          const meta = [sz, ts].filter(Boolean).join(" · ");
+          return '<div class="synaps-mail-row"><span>' + nm + '</span><span class="synaps-mail-meta">' + meta + '</span><span class="synaps-rack-badge ok">mail</span></div>';
+        }).join("");
+      } else {
+        mBody.innerHTML = '<div style="font-size:11px;color:#64748b;">Keine Mail-Releases gefunden.</div>';
+      }
+    }catch(e){
+      mBody.innerHTML = '<div style="font-size:11px;color:#f87171;">Mail-Check Fehler: ' + e.message + '</div>';
+    }
+  }
+
+  setTimeout(synapsSplitBlocks, 150);
+  setTimeout(synapsSplitBlocks, 900);
+  setTimeout(synapsFillMailRack, 350);
+  setTimeout(synapsFillMailRack, 1800);
+
+  rtLoadModules();
+
   rtLoadModules();
 
   function synapsMoveControlsByText(root, predicate, target){
