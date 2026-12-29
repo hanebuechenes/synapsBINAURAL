@@ -3864,7 +3864,8 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
         elif path == "/api/publish_release":
-        el    import subprocess as _sp, re as _re
+        elif path == "/api/job_status":
+            import subprocess as _sp, re as _re
         el    pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str((body or {}).get("package") or ""))
         el    if not pkg:
         el        self._send_json(400, {"ok": False, "error": "missing package"}); return
