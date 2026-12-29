@@ -3608,6 +3608,55 @@ async function renderSelectedJob(){
   }, 1300);
   setTimeout(synapsFilterShopSyncDropdown, 3200);
 
+
+  function synapsHardFilterShopSync(){
+    const sel = document.getElementById("shop_pkg_sel");
+    const localRack = document.getElementById("synaps_files_local_rack");
+    if(!sel) return;
+
+    const inShop = new Set();
+    if(localRack){
+      // Alle Karten/Blöcke durchsuchen, die einen "In Shop"-Badge enthalten
+      const badges = Array.from(localRack.querySelectorAll("*")).filter(
+        el => el.children.length === 0 && /^in\s+shop$/i.test((el.textContent || "").trim())
+      );
+      for(const badge of badges){
+        let box = badge.parentElement;
+        for(let d = 0; d < 6 && box && box !== localRack; d++){
+          const t = box.textContent || "";
+          const hits = t.match(/\b(synapsBINAURAL_\d+|bnr_dual_fx_\d+|delta_tiefenstrom_\w+)\b/g);
+          if(hits){
+            hits.forEach(h => inShop.add(h));
+            break;
+          }
+          box = box.parentElement;
+        }
+      }
+    }
+
+    // Auch über /api/wave_packages (falls in_shop dort gepflegt ist) ergänzen
+    const opts = Array.from(sel.options).filter(o => o.value !== "");
+    if(!opts.length) return;
+
+    const keep = opts.filter(o => !inShop.has(o.value));
+    const cur = sel.value;
+    if(keep.length !== opts.length){
+      if(keep.length){
+        sel.innerHTML = keep.map(o => '<option value="' + o.value + '">' + o.textContent + '</option>').join("");
+        sel.value = keep.some(o => o.value === cur) ? cur : keep[0].value;
+      } else {
+        sel.innerHTML = '<option value="">-- Alle Pakete im Shop --</option>';
+      }
+    }
+    sel.dataset.inShopCount = String(inShop.size);
+  }
+
+  // Mehrfach + nach jedem Fetch/DOM-Update ausführen
+  setTimeout(synapsHardFilterShopSync, 600);
+  setTimeout(synapsHardFilterShopSync, 1600);
+  setTimeout(synapsHardFilterShopSync, 3500);
+  setInterval(synapsHardFilterShopSync, 5000);
+
   rtLoadModules();
 
   rtLoadModules();
@@ -4100,7 +4149,22 @@ class Handler(BaseHTTPRequestHandler):
                                 break
                         if stem:
                             pkgs.add(stem.split("/")[0])
-            self._send_json(200, {"ok": True, "packages": sorted(pkgs)})
+            in_shop = set()
+            try:
+                # Falls server.py bereits eine Shop-Liste/Cache-Datei hat, mit einbeziehen
+                for cand in (
+                    Path("/opt/synapsBINAURAL/webadmin/shop_state.json"),
+                    Path("/tmp/synaps_shop_state.json"),
+                ):
+                    if cand.exists():
+                        import json as _json
+                        sd = _json.loads(cand.read_text(encoding="utf-8"))
+                        for k in (sd.get("in_shop") or []):
+                            in_shop.add(str(k))
+            except Exception:
+                pass
+            filtered_pkgs = sorted([k for k in pkgs if k not in in_shop])
+            self._send_json(200, {"ok": True, "packages": filtered_pkgs, "all_packages": sorted(pkgs), "in_shop": sorted(in_shop)})
             return
         elif path == "/api/rack_telemetry":
             import socket, subprocess as _sp
