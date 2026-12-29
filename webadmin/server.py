@@ -4896,6 +4896,13 @@ class Handler(BaseHTTPRequestHandler):
                 content = payload.get("content", "")
                 if not isinstance(content, str):
                     content = json.dumps(content, indent=2, ensure_ascii=False)
+                stripped = content.strip()
+                if len(stripped) < 2:
+                    self._json(400, {"ok": False, "error": "Leerer Job-Inhalt wird nicht gespeichert"}); return
+                try:
+                    json.loads(stripped)
+                except Exception as _je:
+                    self._json(400, {"ok": False, "error": f"Ungültiges Job-JSON: {_je}"}); return
                 target.write_text(content if content.endswith("\n") else content + "\n", encoding="utf-8")
                 self._json(200, {"ok": True, "saved": safe}); return
             elif action == "rename":
