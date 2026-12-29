@@ -4277,7 +4277,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         elif path == "/api/publish_release":
             import subprocess as _sp, re as _re, datetime as _dt
-            pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str((body or {}).get("package") or ""))
+            pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str((data or {}).get("package") or ""))
             if not pkg:
                 self._send_json(400, {"ok": False, "error": "missing package"}); return
             script = Path("/opt/synapsBINAURAL/bin/publish_release.sh")
