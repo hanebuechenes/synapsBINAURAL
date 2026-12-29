@@ -346,7 +346,7 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
   }
   body.rack-ui > .topbar,
   body.rack-ui > header { order:1 !important; margin:0 !important; }
-  body.rack-ui > #synaps_rack_strip { order:2 !important; margin:0 !important; }
+  body.rack-ui > #synaps_rack_strip { order:2 !important; margin:0 0 8px 0 !important; display:grid !important; visibility:visible !important; opacity:1 !important; min-height:140px !important; grid-template-columns:repeat(3,minmax(280px,1fr)) !important; gap:8px !important; }
   body.rack-ui > .wrap,
   body.rack-ui > .container,
   body.rack-ui > .grid,
@@ -1993,16 +1993,14 @@ async function renderSelectedJob(){
   document.getElementById("rack_btn_rt_push")?.addEventListener("click", async ()=>{
     const r = await fetch("/api/rack_realtime",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"push_job",job:window.__LAST_GENERATED_JOB||{}})});
     const d = await r.json().catch(()=>({}));
-    if(pre){pre.textContent += "[rt] "+JSON.stringify(d)+"
-";pre.scrollTop=pre.scrollHeight;}
+    if(pre){pre.textContent += "[rt] "+JSON.stringify(d)+"\n";pre.scrollTop=pre.scrollHeight;}
   });
   document.getElementById("rack_btn_tensor")?.addEventListener("click", async ()=>{
     const seed = Number(document.getElementById("p_seed")?.value||document.getElementById("gen_seed")?.value||42091);
     const mood = document.getElementById("gen_mood")?.value||"biorhythm_focus";
     const r = await fetch("/api/rack_tensors",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seed,mood,job:window.__LAST_GENERATED_JOB||{}})});
     const d = await r.json().catch(()=>({}));
-    if(pre){pre.textContent += "[tensor] "+JSON.stringify(d)+"
-";pre.scrollTop=pre.scrollHeight;}
+    if(pre){pre.textContent += "[tensor] "+JSON.stringify(d)+"\n";pre.scrollTop=pre.scrollHeight;}
     poll();
   });
   document.getElementById("synaps_dock_publog")?.addEventListener("click", async ()=>{
@@ -2256,15 +2254,21 @@ class Handler(BaseHTTPRequestHandler):
                     return False
             pg_products = None
             pg_assets = None
-            try:
-                p_out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT count(*) FROM products;\""], text=True, timeout=3).strip().splitlines()
-                a_out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT count(*) FROM product_assets;\""], text=True, timeout=3).strip().splitlines()
-                if p_out:
-                    pg_products = int(p_out[-1])
-                if a_out:
-                    pg_assets = int(a_out[-1])
-            except Exception as _pg_err:
-                lines.append(f"pg_err={_pg_err}")
+            import time as _t
+            _cache = getattr(self.__class__, "_pg_count_cache", None)
+            if _cache and (_t.monotonic() - _cache[0]) < 30.0:
+                pg_products, pg_assets = _cache[1], _cache[2]
+            else:
+                try:
+                    p_out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT count(*) FROM products;\""], text=True, timeout=3).strip().splitlines()
+                    a_out = _sp.check_output(["su", "-", "postgres", "-c", "psql -d synaps_brain -t -A -c \"SELECT count(*) FROM product_assets;\""], text=True, timeout=3).strip().splitlines()
+                    if p_out:
+                        pg_products = int(p_out[-1])
+                    if a_out:
+                        pg_assets = int(a_out[-1])
+                    self.__class__._pg_count_cache = (_t.monotonic(), pg_products, pg_assets)
+                except Exception as _pg_err:
+                    lines.append(f"pg_err={_pg_err}")
             pub_log = Path("/tmp/synaps_publish.log")
             pub_bytes = pub_log.stat().st_size if pub_log.is_file() else 0
             pub_tail = pub_log.read_text(encoding="utf-8", errors="replace")[-4000:] if pub_bytes else ""
