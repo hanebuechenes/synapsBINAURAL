@@ -4064,7 +4064,7 @@ def _synaps_pg_psql_cmd(sql: str) -> list[str]:
                     break
     if dsn:
         return ["psql", "-w", dsn, "-t", "-A", "-c", sql]
-    return ["su", "-", "postgres", "-c", f"psql -d synaps_brain -t -A -c {sql!r}"]
+    return ["psql", "-w", "-d", "synaps_brain", "-t", "-A", "-c", sql]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -4140,7 +4140,7 @@ class Handler(BaseHTTPRequestHandler):
                 cmds = []
                 if os.environ.get("PGPASSWORD") or os.environ.get("DATABASE_URL"):
                     cmds.append(["psql", "-h", os.environ.get("PGHOST", "127.0.0.1"), "-p", os.environ.get("PGPORT", "5432"), "-U", os.environ.get("PGUSER", "postgres"), "-d", os.environ.get("PGDATABASE", "synaps_brain"), "-t", "-A", "-c", sql])
-                cmds.append(["su", "-s", "/bin/sh", "postgres", "-c", f"psql -d synaps_brain -t -A -c \"{sql}\""])
+                cmds.append(["psql", "-w", "-h", os.environ.get("PGHOST", "127.0.0.1"), "-p", os.environ.get("PGPORT", "5432"), "-U", "synaps_brain", "-d", os.environ.get("PGDATABASE", "synaps_brain"), "-t", "-A", "-c", sql])
                 for cmd in cmds:
                     try:
                         rr = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3)
