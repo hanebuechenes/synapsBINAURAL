@@ -4313,7 +4313,12 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
         if path == "/api/shop_packages":
-            import re as _re, subprocess as _sp
+            import re as _re, subprocess as _sp, time as _t
+            now = _t.monotonic()
+            cache = getattr(self.__class__, "_shop_pkg_cache", None)
+            if cache and (now - cache[0]) < 30.0:
+                self._send_json(200, cache[1])
+                return
             slugs = set()
             source = "fallback"
             try:
@@ -4335,11 +4340,13 @@ class Handler(BaseHTTPRequestHandler):
                 for fp in rel_dir.glob("*_release.zip"):
                     pkg = _re.sub(r"_release\.zip$", "", fp.name)
                     slugs.add(pkg.lower().replace("_", "-"))
-            self._send_json(200, {
+            payload = {
                 "ok": True,
                 "source": source,
                 "packages": sorted(slugs),
-            })
+            }
+            self.__class__._shop_pkg_cache = (now, payload)
+            self._send_json(200, payload)
             return
         elif path == "/api/wave_packages":
             wdir = Path("/opt/synapsBINAURAL/waves")
