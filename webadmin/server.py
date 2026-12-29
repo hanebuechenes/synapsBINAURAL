@@ -4152,13 +4152,13 @@ class Handler(BaseHTTPRequestHandler):
                     "UNION SELECT REPLACE(slug, '-', '_') FROM products WHERE is_published IS TRUE "
                     "LIMIT 4000"
                 )
-                cmds = []
-                if os.environ.get("PGPASSWORD") or os.environ.get("DATABASE_URL"):
-                    cmds.append(["psql", "-h", os.environ.get("PGHOST", "127.0.0.1"), "-p", os.environ.get("PGPORT", "5432"), "-U", os.environ.get("PGUSER", "postgres"), "-d", os.environ.get("PGDATABASE", "synaps_brain"), "-t", "-A", "-c", sql])
-                cmds.append(["psql", "-w", "-h", os.environ.get("PGHOST", "127.0.0.1"), "-p", os.environ.get("PGPORT", "5432"), "-U", "synaps_brain", "-d", os.environ.get("PGDATABASE", "synaps_brain"), "-t", "-A", "-c", sql])
+                cmds = [
+                    _synaps_pg_psql_cmd(sql),
+                    ["psql", "-w", "-h", os.environ.get("PGHOST", "127.0.0.1"), "-p", os.environ.get("PGPORT", "5432"), "-U", "synaps_brain", "-d", os.environ.get("PGDATABASE", "synaps_brain"), "-t", "-A", "-c", sql],
+                ]
                 for cmd in cmds:
                     try:
-                        rr = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3)
+                        rr = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=3)
                         if rr.returncode == 0:
                             shop_release_ids = sorted({x.strip() for x in rr.stdout.splitlines() if x.strip()})
                             shop_check_ok = True
