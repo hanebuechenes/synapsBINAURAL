@@ -2298,6 +2298,14 @@ class Handler(BaseHTTPRequestHandler):
             (tdir / fname).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             self._json(200, {"ok": True, "saved": fname, "shape": payload["shape"]})
             return
+        elif path == "/api/rack_realtime":
+            body = getattr(self, "_cached_body", None) if isinstance(getattr(self, "_cached_body", None), dict) else self._read_json()
+            rt_dir = Path("/opt/synapsBINAURAL/runtime")
+            rt_dir.mkdir(parents=True, exist_ok=True)
+            snap = rt_dir / "realtime_override.json"
+            snap.write_text(json.dumps(body, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            self._send_json(200, {"ok": True, "saved": str(snap)})
+            return
         elif path == "/api/publish":
             body = getattr(self, "_cached_body", None) if isinstance(getattr(self, "_cached_body", None), dict) else self._read_json()
             rid = re.sub(r"[^A-Za-z0-9_-]", "", str(body.get("release_id") or ""))

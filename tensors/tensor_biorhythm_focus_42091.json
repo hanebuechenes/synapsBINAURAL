@@ -1,0 +1,15 @@
+{
+  "name": "tensor_biorhythm_focus_42091.json",
+  "mood": "biorhythm_focus",
+  "seed": 42091,
+  "shape": [
+    1,
+    4
+  ],
+  "vector": [
+    0.42091,
+    0.4167,
+    0.25,
+    0.25
+  ]
+}

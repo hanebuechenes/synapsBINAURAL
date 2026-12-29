@@ -10,7 +10,7 @@ WAVES="/opt/synapsBINAURAL/waves"
 STAGE="/opt/synapsBINAURAL/releases/${ID}"
 ZIP_PATH="/opt/synapsBINAURAL/releases/${ID}_release.zip"
 
-BRAIN_URL="${SYNAPS_BRAIN_URL:-http://127.0.0.1:8080}"
+BRAIN_URL="${SYNAPS_BRAIN_URL:-http://127.0.0.1:8777}"
 PUBLISH_TOKEN="${SYNAPS_BRAIN_TOKEN:-}"
 MAIL_HOST="${SYNAPS_MAIL_HOST:-159.69.192.3}"
 MAIL_RELEASE_DIR="${SYNAPS_MAIL_RELEASE_DIR:-/srv/synapslabs/releases}"
