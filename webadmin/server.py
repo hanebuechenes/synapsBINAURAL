@@ -2417,6 +2417,39 @@ async function renderSelectedJob(){
   setTimeout(synapsSplitBlocks, 150);
   setTimeout(synapsSplitBlocks, 900);
 
+  async function synapsFillMailRack(){
+    const mBody = document.getElementById("synaps_files_mail_body");
+    if(!mBody) return;
+    // Falls im DOM schon ein Mail-Container steckt, zuerst rüberziehen
+    const outCard = document.querySelector("#synaps_files_local_rack");
+    if(outCard){
+      for(const el of Array.from(document.querySelectorAll("div,section,ul,table"))){
+        if(el.closest("#synaps_files_mail_rack") || el.closest("#synaps_dock") || el.id === "synaps_files_split_grid") continue;
+        const txt = el.textContent || "";
+        if(txt.includes("auf mail") && txt.includes("_release.zip") && el.offsetHeight < 900 && el.offsetHeight > 40){
+          mBody.innerHTML = "";
+          mBody.appendChild(el);
+          return;
+        }
+      }
+    }
+    // Fallback über /api/rack_telemetry, falls der Mail-Teil erst nach Poll gerendert wird
+    try{
+      const t = await fetch("/api/rack_telemetry?_=" + Date.now()).then(r => r.json());
+      const rows = Array.isArray(t.mail_releases) ? t.mail_releases : [];
+      if(rows.length){
+        mBody.innerHTML = rows.map(it =>
+          '<div class="synaps-rack-row"><span>' + (it.name || it) + '</span><span class="synaps-rack-badge ok">auf mail</span></div>'
+        ).join("");
+      } else if(!mBody.children.length){
+        mBody.innerHTML = '<div style="font-size:11px;color:#64748b;">Mail-Releases über „Mail prüfen“ im Outputs-Bereich laden oder via SSH prüfen.</div>';
+      }
+    }catch(_){}
+  }
+  setTimeout(synapsFillMailRack, 400);
+  setTimeout(synapsFillMailRack, 1800);
+
+
 
   async function rtRefreshPresets(selectName){
     const psel = document.getElementById("rt_preset_sel");
