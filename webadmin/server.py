@@ -346,7 +346,7 @@ button,.btn{height:26px;padding:3px 9px;font-size:11px;border-radius:6px;font-we
   }
   body.rack-ui > .topbar,
   body.rack-ui > header { order:1 !important; margin:0 !important; }
-  body.rack-ui > #synaps_rack_strip { order:2 !important; margin:0 0 8px 0 !important; display:grid !important; visibility:visible !important; opacity:1 !important; min-height:140px !important; grid-template-columns:repeat(3,minmax(280px,1fr)) !important; gap:8px !important; }
+  body.rack-ui > #synaps_rack_strip, #synaps_rack_strip { width:100% !important; max-width:100% !important; box-sizing:border-box !important; flex:0 0 auto !important; order:2 !important; margin:0 0 8px 0 !important; display:grid !important; visibility:visible !important; opacity:1 !important; min-height:130px !important; overflow-x:auto !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:8px !important; }
   body.rack-ui > .wrap,
   body.rack-ui > .container,
   body.rack-ui > .grid,
