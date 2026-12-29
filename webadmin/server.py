@@ -2485,7 +2485,7 @@ async function renderSelectedJob(){
     }
     try{
       const mr = await fetch("/api/mail_releases?_=" + Date.now()).then(x => x.json());
-      const rows = Array.isArray(mr.packages) ? mr.packages : (Array.isArray(mr.files) ? mr.files : []);
+      const rows = Array.isArray(mr.packages) ? mr.packages : (Array.isArray(mr.files) ? mr.files : (Array.isArray(mr.releases) ? mr.releases : []));
       if(rows.length){
         const dirInfo = mr.dir ? '<div class="synaps-mail-meta" style="margin-bottom:6px;">' + mr.dir + ' · ' + rows.length + ' Dateien</div>' : '';
         mBody.innerHTML = dirInfo + rows.map(it => {
@@ -2507,6 +2507,37 @@ async function renderSelectedJob(){
   setTimeout(synapsSplitBlocks, 900);
   setTimeout(synapsFillMailRack, 350);
   setTimeout(synapsFillMailRack, 1800);
+
+  function synapsRehomeControls(){
+    const ioBar = document.getElementById("synaps_job_io_bar");
+    const rpBar = document.getElementById("synaps_render_profile_bar");
+    const rgBar = document.getElementById("synaps_render_gen_bar");
+    if(!ioBar || !rpBar || !rgBar) return;
+
+    // Job-Datei-Zeile (Select + Laden + Name + Speichern) nach oben in Profil ziehen
+    for(const el of Array.from(document.querySelectorAll("div,p,form,section"))){
+      if(el.closest("#synaps_rt_rack,#synaps_dock,#synaps_files_split_grid")) continue;
+      if(ioBar.contains(el)) continue;
+      const t = (el.textContent || "");
+      const hasSel = !!el.querySelector("select");
+      const hasInp = !!el.querySelector('input[type="text"],input:not([type])');
+      if(hasSel && hasInp && /laden/i.test(t) && /speichern/i.test(t) && el.offsetHeight < 140){
+        ioBar.appendChild(el);
+        break;
+      }
+    }
+
+    // Falls ioBar leer bleibt, einzelne Job-File-Controls einsammeln
+    if(!ioBar.querySelector("select,input,button")){
+      const sel = Array.from(document.querySelectorAll("select")).find(s => /job/i.test(s.id || s.name || s.outerHTML));
+      const btns = Array.from(document.querySelectorAll("button")).filter(b => /^(job\s*laden|job\s*speichern)$/i.test((b.textContent || "").trim()));
+      const inp = Array.from(document.querySelectorAll("input")).find(i => /\.job\.json|job_name|jobfile/i.test((i.value || "") + (i.id || "")));
+      [sel, ...btns, inp].filter(Boolean).forEach(n => ioBar.appendChild(n));
+    }
+  }
+  setTimeout(synapsRehomeControls, 450);
+  setTimeout(synapsRehomeControls, 1600);
+
 
   rtLoadModules();
 
