@@ -4451,8 +4451,15 @@ class Handler(BaseHTTPRequestHandler):
             data = {}
         self._cached_body = data
         if path == "/api/publish_release":
-            import subprocess as _sp, re as _re, datetime as _dt
-            pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str((body or {}).get("package") or ""))
+            import json as _json, subprocess as _sp, re as _re, datetime as _dt
+            try:
+                raw_len = int(self.headers.get("Content-Length", "0") or "0")
+                raw_body = self.rfile.read(raw_len).decode("utf-8", errors="replace") if raw_len > 0 else "{}"
+                payload = _json.loads(raw_body) if raw_body.strip() else {}
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": f"bad json: {e}"})
+                return
+            pkg = _re.sub(r"[^A-Za-z0-9._-]", "_", str(payload.get("package") or ""))
             if not pkg:
                 self._send_json(400, {"ok": False, "error": "missing package"})
                 return
@@ -4466,7 +4473,7 @@ class Handler(BaseHTTPRequestHandler):
                 ok = (proc.returncode == 0)
                 try:
                     Path("/tmp/synaps_job_status.json").write_text(
-                        json.dumps({
+                        _json.dumps({
                             "name": "publish:" + pkg,
                             "ok": ok,
                             "rc": proc.returncode,
