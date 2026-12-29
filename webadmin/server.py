@@ -2238,7 +2238,11 @@ class Handler(BaseHTTPRequestHandler):
             title = str(body.get("title") or rid).replace('"', '').strip()
             if not rid or not PUBLISH_BIN.is_file():
                 self._send_json(400, {"ok": False, "message": "Ungültige release_id oder publish_release.sh fehlt"}); return
-            subprocess.Popen([str(PUBLISH_BIN), rid, mode, str(price_cents), title], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            log_f = open("/tmp/synaps_publish.log", "a", encoding="utf-8")
+            log_f.write(f"\n--- PUBLISH {rid} mode={mode} price={price_cents} title={title} ---\n")
+            log_f.flush()
+            subprocess.Popen([str(PUBLISH_BIN), rid, mode, str(price_cents), title], stdout=log_f, stderr=log_f, start_new_session=True)
+            log_f.close()
             self._send_json(200, {"ok": True, "message": f"Sync gestartet: {rid}"}); return
         if path == "/api/outputs/delete_unsynced":
             try:
