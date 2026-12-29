@@ -3730,6 +3730,7 @@ async function renderSelectedJob(){
         }
         if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
         if(typeof synapsMoveShopSyncToFiles === "function") synapsMoveShopSyncToFiles();
+            synapsStartPublishTail();
       }catch(e){
         if(st){ st.textContent = "err"; st.className = "synaps-rack-badge warn"; }
         if(pre){ pre.textContent += "[shop-sync] Fehler: " + e.message + "\n"; }
@@ -3742,6 +3743,69 @@ async function renderSelectedJob(){
   setTimeout(synapsDedupShopSyncButton, 1400);
   setTimeout(synapsDedupShopSyncButton, 3500);
 
+
+  let synapsPublishPollTimer = null;
+  let synapsPublishOffset = 0;
+
+  async function synapsRefreshShopBadges(){
+    try{
+      const resp = await fetch("/api/shop_packages", { cache: "no-store" });
+      if(!resp.ok) return;
+      const data = await resp.json();
+      const set = new Set((data.packages || []).map(x => String(x).toLowerCase().replace(/_/g, "-")));
+      if(!set.size) return;
+
+      document.querySelectorAll("[data-pkg], [data-package], .wave-pkg-card, .pkg-row, tr, li, div").forEach(el => {
+        const rawPkg = el.dataset?.pkg || el.dataset?.package || "";
+        const txt = rawPkg || (el.firstElementChild?.textContent || "");
+        const m = txt.match(/(synapsBINAURAL_[A-Za-z0-9_-]+|delta_tiefenstrom_[A-Za-z0-9_-]+|bnr_dual_fx_[A-Za-z0-9_-]+)/i);
+        if(!m) return;
+        const norm = m[1].toLowerCase().replace(/_/g, "-");
+        if(!set.has(norm)) return;
+        el.querySelectorAll("span, button, .badge, .synaps-rack-badge").forEach(b => {
+          const t = (b.textContent || "").trim().toLowerCase();
+          if(t === "nicht im shop" || t === "not in shop"){
+            b.textContent = "In Shop";
+            b.classList.remove("warn");
+            b.classList.add("ok");
+          }
+        });
+      });
+    }catch(_){}
+  }
+
+  async function synapsPollPublishLog(once=false){
+    const pre = document.getElementById("synaps_dock_pre");
+    const st = document.getElementById("shop_sync_status");
+    try{
+      const resp = await fetch("/api/publish_log?offset=" + synapsPublishOffset, { cache: "no-store" });
+      if(!resp.ok) return;
+      const d = await resp.json();
+      synapsPublishOffset = d.offset ?? synapsPublishOffset;
+      if(d.chunk && pre){
+        pre.textContent += d.chunk;
+        pre.scrollTop = pre.scrollHeight;
+      }
+      if(!d.running && !once){
+        clearInterval(synapsPublishPollTimer);
+        synapsPublishPollTimer = null;
+        if(st && st.textContent === "syncing"){
+          st.textContent = "done";
+          st.className = "synaps-rack-badge ok";
+        }
+        synapsRefreshShopBadges();
+        if(typeof synapsRenderMailDirect === "function") synapsRenderMailDirect();
+      }
+    }catch(_){}
+  }
+
+  function synapsStartPublishTail(){
+    synapsPollPublishLog(true);
+    if(synapsPublishPollTimer) clearInterval(synapsPublishPollTimer);
+    synapsPublishPollTimer = setInterval(() => synapsPollPublishLog(false), 2000);
+  }
+
+  synapsRefreshShopBadges();
   rtLoadModules();
 
   rtLoadModules();
@@ -4216,6 +4280,62 @@ class Handler(BaseHTTPRequestHandler):
                 "active": active,
                 "last_done": last_done,
                 "ts": _dt.datetime.now().strftime("%H:%M:%S"),
+            })
+            return
+        if path == "/api/publish_log":
+            import os as _os, re as _re, subprocess as _sp
+            qs = parse_qs(urlparse(self.path).query)
+            try:
+                offset = max(0, int((qs.get("offset") or ["0"])[0]))
+            except Exception:
+                offset = 0
+            log_fp = Path("/tmp/synaps_publish.log")
+            size = log_fp.stat().st_size if log_fp.is_file() else 0
+            if offset > size:
+                offset = 0
+            chunk = ""
+            if log_fp.is_file() and size > offset:
+                with log_fp.open("rb") as lf:
+                    lf.seek(offset)
+                    raw_chunk = lf.read(min(size - offset, 65536))
+                chunk = _re.sub(r"\x1b\[[0-9;]*m", "", raw_chunk.decode("utf-8", errors="replace"))
+            try:
+                ps_out = _sp.check_output(["ps", "-ef"], text=True, stderr=_sp.DEVNULL)
+                running = "publish_release.sh" in ps_out
+            except Exception:
+                running = False
+            self._send_json(200, {
+                "ok": True,
+                "offset": size,
+                "size": size,
+                "running": running,
+                "chunk": chunk,
+            })
+            return
+        if path == "/api/shop_packages":
+            import re as _re, subprocess as _sp
+            slugs = set()
+            source = "fallback"
+            try:
+                sql = "SELECT slug FROM products WHERE is_published = true;"
+                cmd = ["su", "-", "postgres", "-c", f"psql -t -A -c {sql!r}"]
+                out = _sp.check_output(cmd, text=True, stderr=_sp.DEVNULL, timeout=5)
+                for line in out.splitlines():
+                    s = line.strip().lower().replace("_", "-")
+                    if s:
+                        slugs.add(s)
+                source = "postgres"
+            except Exception:
+                pass
+            rel_dir = Path("/opt/synapsBINAURAL/releases")
+            if rel_dir.is_dir():
+                for fp in rel_dir.glob("*_release.zip"):
+                    pkg = _re.sub(r"_release\.zip$", "", fp.name)
+                    slugs.add(pkg.lower().replace("_", "-"))
+            self._send_json(200, {
+                "ok": True,
+                "source": source,
+                "packages": sorted(slugs),
             })
             return
         elif path == "/api/wave_packages":
