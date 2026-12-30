@@ -1440,7 +1440,8 @@ async function refreshOutputs(){
     if(!r.ok) return;
     const d = await r.json();
     OUTPUT_ITEMS = d.files || [];
-    window.SHOP_RELEASE_IDS = Array.isArray(d.shop_release_ids) ? d.shop_release_ids : [];
+    const _rawShopIds = Array.isArray(d.shop_release_ids) ? d.shop_release_ids : [];
+    window.SHOP_RELEASE_IDS = Array.from(new Set(_rawShopIds.flatMap(x => [String(x), String(x).replace(/-/g, "_"), String(x).replace(/_/g, "-")])));
     window.SHOP_CHECK_OK = Boolean(d.shop_check_ok);
     setPill('pill-pg', !!d.pg_ok, 'PG: ' + (d.pg_ok ? 'synaps_brain OK' : 'offline'));
     setPill('pill-tun', !!d.tunnel_ok, 'Tunnel :18787: ' + (d.tunnel_ok ? 'UP' : 'DOWN'));
@@ -2711,13 +2712,19 @@ async function renderSelectedJob(){
     document.getElementById("job_mgr_save").addEventListener("click", async () => {
       const target = (nameInp && nameInp.value.trim()) || sel.value;
       if(!target || !ed) return;
-      const d = await fetch("/api/job_file", {
+      const rawText = ed.value || "";
+      if(rawText.trim().length < 2 || rawText.trim() === "{ ... }"){
+        st.textContent = "empty"; st.className = "synaps-rack-badge warn"; return;
+      }
+      const resp = await fetch("/api/job_file", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({action:"save", name:target, content:ed.value})
-      }).then(r => r.json());
-      st.textContent = d.ok ? "saved" : "err";
-      st.className = "synaps-rack-badge " + (d.ok ? "ok" : "warn");
-      jobMgrRefresh(d.saved || target);
+        body: JSON.stringify({action:"save", name:target, content:rawText})
+      });
+      const d = await resp.json().catch(() => ({ok:false, error:"HTTP " + resp.status}));
+      const ok = !!(resp.ok && d.ok);
+      st.textContent = ok ? "saved" : (d.error || ("err " + resp.status));
+      st.className = "synaps-rack-badge " + (ok ? "ok" : "warn");
+      if(ok) jobMgrRefresh(d.saved || target);
     });
 
     document.getElementById("job_mgr_rename").addEventListener("click", async () => {
@@ -4660,7 +4667,7 @@ class Handler(BaseHTTPRequestHandler):
             (JOBS / name).write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             self._json(200, {"saved": name})
         else:
-            print(f"[404] {self.command} {self.path}", flush=True)
+            if not (self.command == "GET" and self.path == "/"): print(f"[404] {self.command} {self.path}", flush=True)
             self.send_response(404); self.end_headers()
 
     def do_POST(self):
@@ -4921,7 +4928,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True, "renamed": new_safe}); return
             self._json(400, {"ok": False, "error": f"Unbekannte Aktion: {action}"}); return
         else:
-            print(f"[404] {self.command} {self.path}", flush=True)
+            if not (self.command == "GET" and self.path == "/"): print(f"[404] {self.command} {self.path}", flush=True)
             self.send_response(404); self.end_headers()
 
 
