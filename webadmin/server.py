@@ -1102,7 +1102,7 @@ async function synapsSyncPathsToNames(obj){
   return obj;
 }
 
-function saveProfile(saveAs){
+async function saveProfile(saveAs){
   let name = saveAs ? document.getElementById('save_as').value.trim() : document.getElementById('prof').value;
   if(!name) return; if(!name.endsWith('.json')) name += '.json';
   CURRENT.id = document.getElementById('p_id').value.trim();
