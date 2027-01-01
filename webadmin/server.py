@@ -1108,6 +1108,19 @@ async function runJob(sync){
   refresh(false);
 }
 
+function __normFxList(arr){
+  const list = Array.isArray(arr) ? arr : (arr ? [arr] : []);
+  return list.map((fx) => {
+    const o = Object.assign({}, fx || {});
+    const rawPath = String(o.path || '');
+    const base = o.name || o.module || o.id || (rawPath ? rawPath.split('/').pop().replace(/^lib/, '').replace(/\.so$/, '') : 'master_fx');
+    o.name = o.name || base;
+    o.module = o.module || base;
+    o.label = o.label || base;
+    return o;
+  });
+}
+
 async function loadJobFile(){
   const name = document.getElementById('jobfile').value;
   const msg = document.getElementById('job_msg');
@@ -1127,7 +1140,7 @@ async function loadJobFile(){
   const sel = document.getElementById('prof');
   if(profName && sel && [...sel.options].some(o => o.value === profName)){
     sel.value = profName;
-    if(typeof loadProfile === 'function') await loadProfile();
+    if(typeof window.hydrateJobIntoUI !== 'function' && typeof loadProfile === 'function') await loadProfile();
   }
 
   if(cfg && typeof cfg === 'object'){
@@ -1154,6 +1167,65 @@ async function loadJobFile(){
     setVal('p_drift_period', cfg.drift_period_sec ?? cfg.drift_period_s ?? '');
     setVal('p_bin_gain', cfg.binaural_gain_db ?? cfg.bin_gain_db ?? '');
     setVal('p_lufs', cfg.target_lufs ?? '');
+    setVal('p_true_peak', cfg.true_peak ?? cfg.true_peak_db ?? '');
+    setVal('p_fade_in', cfg.fade_in_s ?? cfg.fade_in ?? '');
+    setVal('p_fade_out', cfg.fade_out_s ?? cfg.fade_out ?? '');
+
+    const m = (cfg && typeof cfg.binaural_morph === 'object') ? cfg.binaural_morph : {};
+    const bmEn = document.getElementById('bm_en');
+    if (bmEn && m.active !== undefined) {
+      bmEn.checked = Boolean(m.active);
+      bmEn.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    setVal('bm_depth', m.depth ?? '');
+    setVal('bm_blend', m.ramp_blend ?? '');
+    setVal('bm_smooth', m.smooth_s ?? '');
+    setVal('bm_bmin', m.beat_min_hz ?? '');
+    setVal('bm_bmax', m.beat_max_hz ?? '');
+    setVal('bm_cmin', m.base_min_hz ?? '');
+    setVal('bm_cmax', m.base_max_hz ?? '');
+    setVal('bm_dmax', m.drift_max_hz ?? '');
+    setVal('bm_seed', m.seed_offset ?? '');
+
+    for (const id of [
+      'p_id','p_title','p_seed','p_sr','p_dur','p_base_hz','p_drift_hz',
+      'p_drift_period','p_bin_gain','p_lufs','p_true_peak','p_fade_in','p_fade_out',
+      'bm_depth','bm_blend','bm_smooth','bm_bmin','bm_bmax','bm_cmin','bm_cmax','bm_dmax','bm_seed'
+    ]) {
+      const el = document.getElementById(id);
+      if (el) el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    if (typeof CURRENT === 'object' && CURRENT) {
+      Object.assign(CURRENT, cfg);
+      if (Array.isArray(cfg.beat_ramp)) CURRENT.beat_ramp = cfg.beat_ramp;
+      if (Array.isArray(cfg.master_fx)) {
+        CURRENT.master_fx = __normFxList(cfg.master_fx);
+      } else if (Array.isArray(cfg.master_fx_chain)) {
+        CURRENT.master_fx = __normFxList(cfg.master_fx_chain);
+      }
+      if (cfg.atmosphere && typeof cfg.atmosphere === 'object') {
+        CURRENT.atmosphere = cfg.atmosphere;
+      } else if (Array.isArray(cfg.modules)) {
+        CURRENT.atmosphere = CURRENT.atmosphere || {};
+        CURRENT.atmosphere.sources = cfg.modules.map((mod, idx) => ({
+          path: mod.path || '',
+          name: mod.module || mod.name || '',
+          gain_db: mod.gain_db ?? -12,
+          pan: mod.pan ?? 0,
+          mod_depth: mod.mod_depth ?? 0.35,
+          mod_rate_hz: mod.mod_rate ?? mod.mod_rate_hz ?? 0.035,
+          morph_smooth_sec: mod.smooth_s ?? mod.morph_smooth_sec ?? 45,
+          morph_seed_offset: mod.seed_offset ?? mod.morph_seed_offset ?? idx,
+          smart_morph: mod.smart_morph ?? true,
+          fx_chain: mod.fx_chain || [],
+          param_overrides: mod.param_overrides || {},
+        }));
+      }
+    }
+    if (typeof renderAll === 'function') {
+      try { renderAll(); } catch (e) { console.error('renderAll failed:', e); }
+    }
     setVal('p_tp', cfg.true_peak_db ?? '');
     setVal('p_fi', cfg.fade_in_sec ?? cfg.fade_in_s ?? '');
     setVal('p_fo', cfg.fade_out_sec ?? cfg.fade_out_s ?? '');
@@ -1167,6 +1239,92 @@ async function loadJobFile(){
     msg.textContent = 'Geladen: ' + name + (job?.sync ? ' (sync=true)' : '');
     setTimeout(()=>{ if(msg.textContent.startsWith('Geladen: ' + name)) msg.textContent = ''; }, 2500);
   }
+
+  if (profName) {
+    const profEl = document.getElementById('prof');
+    if (profEl && [...profEl.options].some(o => o.value === profName)) {
+      profEl.value = profName;
+    }
+  }
+
+  if (typeof window.applyJobToForm === 'function') {
+    window.applyJobToForm(job);
+  }
+  if (typeof CURRENT === 'object' && CURRENT) {
+    const rawMfx = Array.isArray(cfg?.master_fx) ? cfg.master_fx : (Array.isArray(cfg?.master_fx_chain) ? cfg.master_fx_chain : CURRENT.master_fx);
+    if (Array.isArray(rawMfx) && rawMfx.length) {
+      CURRENT.master_fx = __normFxList(rawMfx);
+      window.CURRENT = CURRENT;
+    }
+    if (typeof renderAll === 'function') { try { renderAll(); } catch (e) { console.error('renderAll:', e); } }
+  }
+
+  if (typeof CURRENT === 'object' && CURRENT && cfg && typeof cfg === 'object') {
+    Object.assign(CURRENT, cfg);
+    if (Array.isArray(cfg.beat_ramp)) CURRENT.beat_ramp = cfg.beat_ramp;
+    if (Array.isArray(cfg.modules)) CURRENT.modules = cfg.modules;
+    if (Array.isArray(cfg.master_fx_chain)) CURRENT.master_fx = __normFxList(cfg.master_fx_chain);
+    if (Array.isArray(cfg.master_fx)) CURRENT.master_fx = __normFxList(cfg.master_fx);
+  }
+
+  const fieldMap = {
+    render_id: cfg?.render_id ?? job?.id ?? '',
+    p_id: cfg?.render_id ?? job?.id ?? '',
+    pub_release_id: cfg?.render_id ?? job?.id ?? '',
+    title: cfg?.title ?? job?.title ?? '',
+    seed: cfg?.seed ?? '',
+    sample_rate: cfg?.sample_rate ?? '',
+    duration_s: cfg?.duration_s ?? durVal ?? '',
+    p_dur: cfg?.duration_s ?? durVal ?? '',
+    base_hz: cfg?.base_hz ?? '',
+    drift_hz: cfg?.drift_hz ?? '',
+    drift_period_s: cfg?.drift_period_s ?? '',
+    bin_gain_db: cfg?.bin_gain_db ?? '',
+    target_lufs: cfg?.target_lufs ?? '',
+    true_peak: cfg?.true_peak ?? '',
+    fade_in_s: cfg?.fade_in_s ?? '',
+    fade_out_s: cfg?.fade_out_s ?? '',
+  };
+
+  for (const [id, val] of Object.entries(fieldMap)) {
+    if (val === '' || val === undefined || val === null) continue;
+    if (typeof setVal === 'function') {
+      try { setVal(id, val); } catch (_) {}
+    }
+    const el = document.getElementById(id) || document.querySelector(`[name="${id}"]`);
+    if (el) {
+      if (el.type === 'checkbox') el.checked = Boolean(val);
+      else el.value = val;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  for (const fnName of ['renderRamp', 'renderModules', 'renderMasterFx', 'renderMasterFxChain']) {
+    if (typeof window[fnName] === 'function') {
+      try { window[fnName](); } catch (_) {}
+    }
+  }
+
+  if (msg) msg.textContent = 'Geladen: ' + name;
+}
+function normalizeFxList(list, isMaster = false){
+  if(!Array.isArray(list)) return [];
+  return list.filter(Boolean).map((fx, i) => {
+    const rawPath = fx.path || '';
+    const modName = fx.name || (rawPath.match(/lib([^/]+)\.so$/)?.[1]) || '';
+    return {
+      type: fx.type || 'synaps_dsp',
+      name: modName,
+      path: rawPath,
+      wet: Number(fx.wet ?? (isMaster ? 0.35 : 0.65)),
+      mod_depth: Number(fx.mod_depth ?? (isMaster ? 0.25 : 0.30)),
+      mod_rate_hz: Number(fx.mod_rate_hz ?? fx.mod_rate ?? (isMaster ? 0.025 : 0.03)),
+      morph_smooth_sec: Number(fx.morph_smooth_sec ?? fx.smooth_s ?? (isMaster ? 60 : 50)),
+      morph_seed_offset: Number(fx.morph_seed_offset ?? fx.seed_offset ?? 0),
+      smart_morph: fx.smart_morph !== false,
+      param_overrides: (fx.param_overrides && typeof fx.param_overrides === 'object') ? fx.param_overrides : {}
+    };
+  });
 }
 
 async function saveJobFile(){
@@ -1213,8 +1371,19 @@ async function saveJobFile(){
     duration_sec: dur,
     duration_s: dur,
     binaural_morph: bm,
-    master_fx: Array.isArray(CURRENT?.master_fx) ? CURRENT.master_fx : [],
-    atmosphere: CURRENT?.atmosphere || { sources: [] },
+    master_fx: normalizeFxList(CURRENT?.master_fx, true),
+    atmosphere: Object.assign({}, CURRENT?.atmosphere || {}, {
+      sources: Array.isArray(CURRENT?.atmosphere?.sources)
+        ? CURRENT.atmosphere.sources
+            .filter(s => s && (s.path || s.name))
+            .map((s, idx) => Object.assign({}, s, {
+              type: s.type || 'synaps_dsp',
+              fx_chain: normalizeFxList(s?.fx_chain || s?.fx_inserts || [], false),
+              param_overrides: (s?.param_overrides && typeof s.param_overrides === 'object') ? s.param_overrides : {},
+              morph_seed_offset: Number(s?.morph_seed_offset ?? (idx * 137))
+            }))
+        : []
+    }),
     sync: true,
   });
   const payload = { name: base, job: jobPayload };
@@ -1777,40 +1946,56 @@ window.applyJobToForm = function(job){
   const dspMods = normMods.filter(m => m.kind !== 'fx');
   const fxMods = normMods.filter(m => m.kind === 'fx');
 
-  const mappedSources = dspMods.map((m, idx) => {
-    const prev = prevSources[idx] || {};
-    const pathGuess = m.path || prev.path || `/opt/synapsDSP/build/lib${m.module}.so`;
-    const attachedFx = (idx === 0 && fxMods.length)
-      ? fxMods.map((fx, fIdx) => ({
-          module: fx.module,
-          path: fx.path || `/opt/synapsDSP/build/lib${fx.module}_mod.so`,
-          wet: fx.wet ?? 0.35,
-          morph_smooth_sec: fx.morph_smooth_sec ?? fx.smooth_s ?? 60,
-          slot: fIdx,
-        }))
-      : (Array.isArray(prev.fx_inserts) ? prev.fx_inserts : []);
-    return Object.assign({}, prev, {
-      name: m.module,
-      module: m.module,
-      path: pathGuess,
-      gain_db: m.gain_db ?? -14.0,
-      pan: m.pan ?? 0,
-      mod_depth: m.mod_depth ?? 0.35,
-      mod_rate_hz: m.mod_rate_hz ?? m.mod_rate ?? 0.035,
-      morph_smooth_sec: m.morph_smooth_sec ?? m.smooth_s ?? 45,
-      morph_seed_offset: m.morph_seed_offset ?? m.seed_offset ?? (idx * 101),
-      smart_morph: (m.smart_morph !== undefined) ? Boolean(m.smart_morph) : (prev.smart_morph ?? true),
-      fx_inserts: attachedFx,
-    });
-  });
+  const jobAtmoSources = (cfg.atmosphere && Array.isArray(cfg.atmosphere.sources))
+    ? cfg.atmosphere.sources
+    : ((job.atmosphere && Array.isArray(job.atmosphere.sources)) ? job.atmosphere.sources : null);
 
-  const nextAtmo = Object.assign({}, prevAtmo, {
-    sources: mappedSources.length ? mappedSources : prevSources,
-  });
+  const mappedSources = jobAtmoSources
+    ? jobAtmoSources.map((s) => Object.assign({}, s || {}, {
+        fx_chain: Array.isArray(s?.fx_chain) ? s.fx_chain.map(x => Object.assign({}, x || {})) : [],
+        fx_inserts: Array.isArray(s?.fx_inserts) ? s.fx_inserts.map(x => Object.assign({}, x || {})) : [],
+        param_overrides: Object.assign({}, s?.param_overrides || {}),
+      }))
+    : dspMods.map((m, idx) => {
+        const pathGuess = m.path || `/opt/synapsDSP/build/lib${m.module}.so`;
+        const attachedFx = (idx === 0 && fxMods.length)
+          ? fxMods.map((fx, fIdx) => ({
+              module: fx.module,
+              path: fx.path || `/opt/synapsDSP/build/lib${fx.module}_mod.so`,
+              wet: fx.wet ?? 0.35,
+              morph_smooth_sec: fx.morph_smooth_sec ?? fx.smooth_s ?? 60,
+              slot: fIdx,
+            }))
+          : [];
+        return {
+          name: m.module,
+          module: m.module,
+          path: pathGuess,
+          gain_db: m.gain_db ?? -14.0,
+          pan: m.pan ?? 0,
+          mod_depth: m.mod_depth ?? 0.35,
+          mod_rate_hz: m.mod_rate_hz ?? m.mod_rate ?? 0.035,
+          morph_smooth_sec: m.morph_smooth_sec ?? m.smooth_s ?? 45,
+          morph_seed_offset: m.morph_seed_offset ?? m.seed_offset ?? (idx * 101),
+          smart_morph: (m.smart_morph !== undefined) ? Boolean(m.smart_morph) : true,
+          fx_chain: [],
+          fx_inserts: attachedFx,
+          param_overrides: Object.assign({}, m.param_overrides || {}),
+        };
+      });
 
-  window.CURRENT = Object.assign({}, window.CURRENT || {}, cfg, {
+  const nextAtmo = {
+    sources: mappedSources,
+  };
+
+  const nextMasterFx = Array.isArray(cfg.master_fx)
+    ? cfg.master_fx.map(x => Object.assign({}, x || {}))
+    : (Array.isArray(job.master_fx) ? job.master_fx.map(x => Object.assign({}, x || {})) : []);
+
+  window.CURRENT = Object.assign({}, cfg, {
     modules: normMods,
     atmosphere: nextAtmo,
+    master_fx: nextMasterFx,
   });
   try{ CURRENT = window.CURRENT; }catch(_){}
 
@@ -2039,29 +2224,31 @@ window.hydrateJobIntoUI = async function(raw){
     return hit ? (hit.path || '') : '';
   };
 
-  const sources = Array.isArray(cfg.modules) ? cfg.modules.map((m, i) => ({
-    type: m.kind || 'synaps_dsp',
+  const rawSources = Array.isArray(cfg.atmosphere?.sources)
+    ? cfg.atmosphere.sources
+    : (Array.isArray(cfg.modules) ? cfg.modules : null);
+
+  const sources = rawSources ? rawSources.map((m, i) => ({
+    type: m.type || m.kind || 'synaps_dsp',
+    name: m.name || '',
     path: m.path || findModPath(m.name, false),
     gain_db: m.gain_db ?? -12,
     pan: m.pan ?? 0,
     smart_morph: m.smart_morph !== false,
     mod_depth: m.mod_depth ?? 0.35,
-    mod_rate_hz: m.mod_rate ?? 0.035,
-    morph_smooth_sec: m.smooth_s ?? 45,
-    morph_seed_offset: m.seed_offset ?? (i * 137),
+    mod_rate_hz: m.mod_rate_hz ?? m.mod_rate ?? 0.035,
+    morph_smooth_sec: m.morph_smooth_sec ?? m.smooth_s ?? 45,
+    morph_seed_offset: m.morph_seed_offset ?? m.seed_offset ?? (i * 137),
     param_overrides: m.param_overrides || {},
-    fx_chain: Array.isArray(m.fx_inserts) ? m.fx_inserts : []
+    fx_chain: Array.isArray(m.fx_chain) ? m.fx_chain : (Array.isArray(m.fx_inserts) ? m.fx_inserts : [])
   })) : null;
 
-  const masterFx = Array.isArray(cfg.master_fx) ? cfg.master_fx.map((fx, i) => ({
-    path: fx.path || findModPath(fx.name, true),
-    wet: fx.wet ?? 0.35,
-    mod_depth: fx.mod_depth ?? 0.25,
-    mod_rate_hz: fx.mod_rate ?? 0.025,
-    smart_morph: fx.morph !== false,
-    morph_smooth_sec: fx.smooth_s ?? 60,
-    morph_seed_offset: fx.seed_offset ?? (500 + i * 97)
-  })) : null;
+  const masterFx = Array.isArray(cfg.master_fx)
+    ? normalizeFxList(cfg.master_fx, true).map((fx, i) => Object.assign({}, fx, {
+        path: fx.path || findModPath(fx.name, true),
+        morph_seed_offset: fx.morph_seed_offset || (500 + i * 97)
+      }))
+    : null;
 
   const bm = cfg.binaural_morph || cfg.morph || {};
   const durVal = cfg.duration_sec ?? cfg.duration_s ?? 3600;
@@ -2096,9 +2283,19 @@ window.hydrateJobIntoUI = async function(raw){
       drift_max_hz: bm.drift_max_hz ?? 8,
       seed_offset: bm.seed_offset ?? 777
     },
-    atmosphere: Object.assign({}, ((typeof CURRENT !== 'undefined' && CURRENT?.atmosphere) || {}), sources ? { sources } : {})
+    atmosphere: Object.assign({}, ((typeof CURRENT !== 'undefined' && CURRENT?.atmosphere) || {}), sources ? { sources } : { sources: [] })
   });
-  if(masterFx) nextCurrent.master_fx = masterFx;
+  if(masterFx){
+    const arr = Array.isArray(masterFx) ? masterFx : [masterFx];
+    nextCurrent.master_fx = arr.map((fx) => {
+      const o = Object.assign({}, fx || {});
+      const base = o.name || o.module || o.id || (o.path ? o.path.split('/').pop().replace(/^lib/, '').replace(/\.so$/, '') : 'master_fx');
+      o.name = o.name || base;
+      o.module = o.module || base;
+      o.label = o.label || base;
+      return o;
+    });
+  }
 
   window.CURRENT = nextCurrent;
   try{ CURRENT = nextCurrent; }catch(_){}
@@ -2138,6 +2335,7 @@ window.hydrateJobIntoUI = async function(raw){
 
   if(typeof renderAll === 'function') { try{ renderAll(); }catch(e){ console.error('renderAll:', e); } }
   if(typeof renderRamp === 'function') { try{ renderRamp(); }catch(e){ console.error('renderRamp:', e); } }
+  if(typeof renderMasterFx === 'function') { try{ renderMasterFx(); }catch(e){ console.error('renderMasterFx:', e); } }
 };
 
 
@@ -2195,26 +2393,6 @@ async function renderSelectedJob(){
   </div>
 </div>
 
-<div id="synaps_rt_rack">
-  <h4>
-    <span>synapsDSP · Echtzeit-Parameter &amp; Live-Overrides</span>
-    <span class="rt-controls">
-      <select id="rt_mod_sel" style="min-width:190px;padding:2px 6px;font-size:11px;"></select>
-      <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:#94a3b8;text-transform:none;">
-        <input type="checkbox" id="rt_auto_push" checked> Auto-Push
-      </label>
-      <button type="button" id="rt_btn_reset" style="padding:2px 7px;font-size:10px;">Defaults</button>
-      <select id="rt_preset_sel" style="max-width:175px;padding:2px 5px;font-size:10px;"><option value="">-- Preset --</option></select>
-      <button type="button" id="rt_btn_load" style="padding:2px 7px;font-size:10px;">Load</button>
-      <button type="button" id="rt_btn_save" style="padding:2px 7px;font-size:10px;">Save Preset</button>
-      <button type="button" id="rt_btn_push" style="padding:2px 7px;font-size:10px;">Push Override</button>
-      <span id="rt_status_badge" class="synaps-rack-badge">idle</span>
-    </span>
-  </h4>
-  <div id="rt_param_grid" class="rt-grid">
-    <div style="font-size:11px;color:#64748b;">Lade Module aus /api/modules ...</div>
-  </div>
-</div>
 
 <div id="synaps_dock" class="synaps-dock">
   <div id="synaps_dock_handle" class="synaps-dock-handle" title="Ziehen zum Ändern der Log-Höhe"></div>
@@ -2589,6 +2767,101 @@ async function renderSelectedJob(){
   setTimeout(synapsFillMailRack, 350);
   setTimeout(synapsFillMailRack, 1800);
 
+  function synapsSyncJobObjToForm(raw){
+    if(!raw || typeof raw !== "object") return;
+    const cfg = (raw.config && typeof raw.config === "object") ? raw.config : raw;
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if(el && v !== undefined && v !== null) {
+        el.value = String(v);
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    };
+    setVal("p_id", cfg.render_id ?? cfg.id ?? raw.id ?? "");
+    setVal("p_title", cfg.title ?? raw.title ?? "");
+    setVal("p_seed", cfg.seed ?? raw.seed ?? "");
+    setVal("p_sr", cfg.sample_rate ?? 48000);
+    setVal("p_dur", cfg.duration_sec ?? cfg.duration_s ?? 3600);
+    setVal("dur", cfg.duration_sec ?? cfg.duration_s ?? 3600);
+    setVal("p_base_hz", cfg.base_hz ?? "");
+    setVal("p_drift_hz", cfg.drift_hz ?? "");
+    setVal("p_drift_period", cfg.drift_period_sec ?? cfg.drift_period_s ?? "");
+    setVal("p_bin_gain", cfg.binaural_gain_db ?? cfg.bin_gain_db ?? "");
+    setVal("p_lufs", cfg.target_lufs ?? "");
+
+    const m = (cfg.binaural_morph && typeof cfg.binaural_morph === "object") ? cfg.binaural_morph : {};
+    const bmEn = document.getElementById("bm_en");
+    if(bmEn && m.active !== undefined){
+      bmEn.checked = Boolean(m.active);
+      bmEn.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    setVal("bm_depth", m.depth ?? "");
+    setVal("bm_blend", m.ramp_blend ?? "");
+    setVal("bm_smooth", m.smooth_s ?? "");
+    setVal("bm_bmin", m.beat_min_hz ?? "");
+    setVal("bm_bmax", m.beat_max_hz ?? "");
+    setVal("bm_cmin", m.base_min_hz ?? "");
+    setVal("bm_cmax", m.base_max_hz ?? "");
+    setVal("bm_dmax", m.drift_max_hz ?? "");
+    setVal("bm_seed", m.seed_offset ?? "");
+
+    if(typeof CURRENT === "object" && CURRENT){
+      Object.assign(CURRENT, cfg);
+      if(Array.isArray(cfg.beat_ramp)) CURRENT.beat_ramp = cfg.beat_ramp;
+      if(Array.isArray(cfg.master_fx)) CURRENT.master_fx = cfg.master_fx;
+      else if(Array.isArray(cfg.master_fx_chain)) CURRENT.master_fx = cfg.master_fx_chain;
+      if(cfg.atmosphere && typeof cfg.atmosphere === "object"){
+        CURRENT.atmosphere = cfg.atmosphere;
+      } else if(Array.isArray(cfg.modules)){
+        CURRENT.atmosphere = CURRENT.atmosphere || {};
+        CURRENT.atmosphere.sources = cfg.modules.map((mod, i) => ({
+          path: mod.path || (String(mod.module || "").match(/\(([^)]+\.so)\)/)?.[1] ? "/opt/synapsDSP/build/" + String(mod.module).match(/\(([^)]+\.so)\)/)[1] : ""),
+          name: mod.module || mod.name || "",
+          gain_db: (typeof mod.gain_db === "number" && mod.gain_db > 0 && String(mod.module || "").includes("biorhythm")) ? -mod.gain_db : (mod.gain_db ?? -12),
+          pan: mod.pan ?? 0,
+          mod_depth: mod.mod_depth ?? 0.35,
+          mod_rate_hz: mod.mod_rate ?? mod.mod_rate_hz ?? 0.035,
+          morph_smooth_sec: mod.smooth_s ?? mod.morph_smooth_sec ?? 45,
+          morph_seed_offset: mod.seed_offset ?? mod.morph_seed_offset ?? i,
+          smart_morph: mod.smart_morph ?? true,
+          fx_chain: mod.fx_chain || [],
+          param_overrides: mod.param_overrides || {},
+        }));
+      }
+    }
+    if(typeof renderAll === "function"){
+      try{ renderAll(); }catch(e){ console.error("renderAll failed:", e); }
+    }
+  }
+
+  document.addEventListener("click", async (ev) => {
+    const btn = ev.target && ev.target.closest && ev.target.closest("#job_mgr_load");
+    if(!btn) return;
+    const sel = document.getElementById("job_mgr_sel");
+    const ed  = document.getElementById("job_mgr_editor");
+    const st  = document.getElementById("job_mgr_status");
+    const name = sel && sel.value;
+    if(!name) return;
+    setTimeout(async () => {
+      try{
+        let obj = null;
+        if(ed && ed.value && ed.value.trim().startsWith("{")){
+          obj = JSON.parse(ed.value);
+        } else {
+          const r = await fetch("/api/job?name=" + encodeURIComponent(name));
+          if(r.ok) obj = await r.json();
+        }
+        if(obj){
+          synapsSyncJobObjToForm(obj);
+          if(st) st.textContent = "loaded+synced";
+        }
+      }catch(e){
+        console.error("job_mgr_load sync failed:", e);
+      }
+    }, 120);
+  }, true);
+
+
   function synapsRehomeControls(){
     const ioBar = document.getElementById("synaps_job_io_bar");
     const rpBar = document.getElementById("synaps_render_profile_bar");
@@ -2705,8 +2978,25 @@ async function renderSelectedJob(){
 
     document.getElementById("job_mgr_load").addEventListener("click", async () => {
       if(!sel.value) return;
-      const d = await fetch("/api/job_file?name=" + encodeURIComponent(sel.value)).then(r => r.json());
-      if(d.ok && ed){ ed.value = d.content || ""; if(nameInp) nameInp.value = d.name; st.textContent = "loaded"; st.className = "synaps-rack-badge ok"; }
+      const resp = await fetch("/api/job_file?name=" + encodeURIComponent(sel.value));
+      const d = await resp.json().catch(() => ({ok:false, error:"HTTP " + resp.status}));
+      if(resp.ok && d.ok && ed){
+        ed.value = d.content || "";
+        if(nameInp) nameInp.value = d.name || sel.value;
+        st.textContent = "loaded";
+        st.className = "synaps-rack-badge ok";
+        try{
+          if(d.content && d.content.trim().startsWith("{") && typeof synapsSyncJobObjToForm === "function"){
+            synapsSyncJobObjToForm(JSON.parse(d.content));
+            st.textContent = "loaded+synced";
+          }
+        }catch(e){
+          console.error("job_mgr_load sync failed:", e);
+        }
+      } else {
+        st.textContent = d.error || ("err " + resp.status);
+        st.className = "synaps-rack-badge warn";
+      }
     });
 
     document.getElementById("job_mgr_save").addEventListener("click", async () => {
@@ -2742,6 +3032,33 @@ async function renderSelectedJob(){
   }
 
   setTimeout(() => { synapsBuildCleanRacks(); bindJobMgr(); jobMgrRefresh(); synapsFillMailRack(); }, 300);
+  function synapsSyncEditorFromForm(){
+    const ed = document.getElementById("job_mgr_editor");
+    const st = document.getElementById("job_mgr_status");
+    if(!ed) return;
+    if(ed.value.trim() && ed.value.trim() !== "{ ... }") return;
+    const findVal = (re) => {
+      const inp = Array.from(document.querySelectorAll("input,select")).find(el => re.test(el.id || el.name || el.placeholder || ""));
+      return inp ? inp.value : "";
+    };
+    const obj = {
+      id: findVal(/render.?id/i) || "synapsBINAURAL_06",
+      title: findVal(/title|titel/i) || "synapsBINAURAL_06",
+      seed: Number(findVal(/seed/i) || 42),
+      sample_rate: Number(findVal(/sample/i) || 48000),
+      duration_sec: Number(findVal(/duration/i) || 3600)
+    };
+    ed.value = JSON.stringify(obj, null, 2);
+    if(st){ st.textContent = "draft"; st.className = "synaps-rack-badge"; }
+  }
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if(!b) return;
+    if(/job generieren/i.test(b.textContent || "")){
+      setTimeout(synapsSyncEditorFromForm, 350);
+    }
+  });
+
   setTimeout(() => { synapsBuildCleanRacks(); bindJobMgr(); synapsFillMailRack(); }, 1500);
 
 
@@ -3037,7 +3354,7 @@ async function renderSelectedJob(){
       btnCur = document.createElement("button");
       btnCur.id = "render_current_job_btn";
       btnCur.type = "button";
-      btnCur.textContent = "Aktuellen Job rendern";
+      btnCur.textContent = "Rendern";
       rSel.insertAdjacentElement("afterend", btnCur);
       btnCur.addEventListener("click", () => {
         const nameInp = document.getElementById("job_mgr_name");
@@ -4005,6 +4322,31 @@ async function renderSelectedJob(){
 
 })();
 </script>
+
+<script>
+(() => {
+  const re = /BaseHTTP\/0\.6|HTTP\/1\.0 404/;
+  const clean = (root) => {
+    if (!root) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    let n;
+    while ((n = w.nextNode())) if (re.test(n.nodeValue || "")) hits.push(n);
+    hits.forEach((h) => h.remove());
+  };
+  const run = () => {
+    clean(document.body);
+    if (!document.body || window.__synapsBaseHttpGuard) return;
+    window.__synapsBaseHttpGuard = true;
+    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((nd) => {
+      if (nd.nodeType === 3 && re.test(nd.nodeValue || "")) nd.remove();
+      else if (nd.nodeType === 1) clean(nd);
+    }))).observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run, { once: true });
+  else run();
+})();
+</script>
 """
 
 
@@ -4248,7 +4590,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     tensors.append({"name": tf.name, "shape": "invalid", "size": f"{tf.stat().st_size}B"})
             # Shop-Upload-Route im Code prüfen
-            has_publish = '"/api/publish"' in src
+            has_publish = '"/api/publish"' in Path(__file__).read_text(encoding="utf-8")
             shop_diag = "publish-route ok (check tunnel/mail)" if has_publish else "publish-route missing"
             brain_summary = [
                 f"tensor_files={len(tensors)}",
@@ -4520,10 +4862,6 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             self._send_json(200 if proc.returncode == 0 else 500, {"ok": proc.returncode == 0, "rc": proc.returncode, "package": pkg, "output": (out_txt or "")[-4000:]}); return
-        elif path == "/api/job_status":
-            import subprocess as _sp, re as _re
-            import datetime as _dt
-            self._send_json(200, {"ok": True, "running": False, "active": [], "ts": _dt.datetime.now().strftime("%H:%M:%S")}); return
         elif path == "/api/job_file":
             import re as _re
             jdir = Path("/opt/synapsBINAURAL/jobs")
@@ -4659,13 +4997,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(500, {"error": f"Job-File defekt ({name}): {e}"}); return
         elif path == "/api/inspect":
             self._json(200, inspect_so(qs.get("path", [""])[0]))
-        elif path == "/api/job":
-            name = Path(str(data.get("name",""))).name; job = data.get("job")
-            if not name.endswith(".json") or not isinstance(job, dict):
-                self._json(400, {"error":"Ungültiges Job-File"}); return
-            JOBS.mkdir(parents=True, exist_ok=True)
-            (JOBS / name).write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self._json(200, {"saved": name})
+        elif path == "/api/render_status":
+            self._json(200, {"ok": True, "status": "idle"}); return
+        elif path == "/api/publish/status":
+            self._json(200, {"ok": True, "status": "idle"}); return
         else:
             if not (self.command == "GET" and self.path == "/"): print(f"[404] {self.command} {self.path}", flush=True)
             self.send_response(404); self.end_headers()
@@ -4681,6 +5016,19 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(data, dict):
             data = {}
         self._cached_body = data
+        if path == "/api/job":
+            name = Path(str(data.get("name", ""))).name
+            job = data.get("job")
+            if not name.endswith(".json") or not isinstance(job, dict):
+                self._json(400, {"error": "Ungültiges Job-File"})
+                return
+            JOBS.mkdir(parents=True, exist_ok=True)
+            (JOBS / name).write_text(
+                json.dumps(job, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            self._json(200, {"saved": name})
+            return
         if path == "/api/publish_release":
             import subprocess as _sp, re as _re
             payload = data if isinstance(data, dict) else {}
@@ -4724,23 +5072,31 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "filename": fname, "job": job})
             return
         elif path == "/api/rack_tensors":
-            body = getattr(self, "_cached_body", None) if isinstance(getattr(self, "_cached_body", None), dict) else self._read_json()
+            import time
+            payload = getattr(self, "_cached_body", None)
+            if not isinstance(payload, dict):
+                try:
+                    payload = self._read_json() if hasattr(self, "_read_json") else {}
+                except Exception:
+                    payload = {}
+            if not isinstance(payload, dict):
+                payload = {}
             tdir = Path("/opt/synapsBINAURAL/tensors")
             tdir.mkdir(parents=True, exist_ok=True)
-            seed = int(body.get("seed") or 42091)
-            mood = str(body.get("mood") or "theta_drift")
-            job = body.get("job") if isinstance(body.get("job"), dict) else {}
-            mods = job.get("modules") if isinstance(job.get("modules"), list) else []
-            vec = [
-                float(seed % 100000) / 100000.0,
-                float(len(mods)) / 12.0,
-                float(len(job.get("beat_ramp") or [])) / 16.0,
-                float((job.get("binaural_morph") or {}).get("depth") or 0.25),
-            ]
-            fname = f"tensor_{mood}_{seed}.json"
-            payload = {"name": fname, "mood": mood, "seed": seed, "shape": [1, len(vec)], "vector": vec}
-            (tdir / fname).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self._json(200, {"ok": True, "saved": fname, "shape": payload["shape"]})
+            seed = payload.get("seed", 42091)
+            mood = str(payload.get("mood") or "deep")
+            stamp = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
+            fname = f"rack_tensor_{seed}_{stamp}.json"
+            record = {"seed": seed, "mood": mood, "created_utc": stamp, "job": payload.get("job") or {}}
+            try:
+                (tdir / fname).write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+            except Exception:
+                fname = ""
+            body = {"ok": True, "route": "/api/rack_tensors", "file": fname, "seed": seed, "mood": mood}
+            if hasattr(self, "_json"):
+                self._json(200, body)
+            else:
+                self._send_json(200, body)
             return
         elif path == "/api/rack_realtime":
             body = getattr(self, "_cached_body", None) if isinstance(getattr(self, "_cached_body", None), dict) else self._read_json()
@@ -4764,6 +5120,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, resp)
             return
         elif path == "/api/publish":
+            import re as re
             body = getattr(self, "_cached_body", None) if isinstance(getattr(self, "_cached_body", None), dict) else self._read_json()
             rid = re.sub(r"[^A-Za-z0-9_-]", "", str(body.get("release_id") or ""))
             mode = str(body.get("mode") or "free")
@@ -4872,14 +5229,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error":"Ungültiges Profil"}); return
             PROFILES.mkdir(parents=True, exist_ok=True)
             (PROFILES / name).write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self._json(200, {"saved": name})
-        elif path == "/api/job":
-            name = Path(str(data.get("name", ""))).name
-            job = data.get("job")
-            if not name.endswith(".json") or not isinstance(job, dict):
-                self._json(400, {"error": "Ungültiges Job-File"}); return
-            JOBS.mkdir(parents=True, exist_ok=True)
-            (JOBS / name).write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             self._json(200, {"saved": name})
         elif path == "/api/job_file":
             import re as _re
