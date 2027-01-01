@@ -1337,7 +1337,23 @@ async function loadJobFile(){
   }
 
   if (msg) msg.textContent = 'Geladen: ' + name;
+
+  try{
+    if(typeof synapsSyncJobObjToForm === "function"){
+      synapsSyncJobObjToForm(job);
+    }
+    const ed = document.getElementById("job_mgr_editor");
+    const nameInp = document.getElementById("job_mgr_name");
+    const st = document.getElementById("job_mgr_status");
+    if(ed) ed.value = JSON.stringify(job, null, 2);
+    if(nameInp) nameInp.value = name;
+    if(st){ st.textContent = "loaded+synced"; st.className = "synaps-rack-badge ok"; }
+    if(typeof renderAll === "function") renderAll();
+  }catch(e){
+    console.error("loadJobFile sync failed:", e);
+  }
 }
+
 function normalizeFxList(list, isMaster = false){
   if(!Array.isArray(list)) return [];
   return list.filter(Boolean).map((fx, i) => {
