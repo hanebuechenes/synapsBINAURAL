@@ -1071,7 +1071,38 @@ async function loadProfile(){
   document.getElementById('bm_seed').value = bm.seed_offset ?? 777;
   renderAll();
 }
-async function saveProfile(saveAs){
+async function synapsSyncPathsToNames(obj){
+  if(!obj || typeof obj !== "object") return obj;
+  const pool = (typeof MODULES !== "undefined" && Array.isArray(MODULES)) ? MODULES : [];
+  const fxPool = (Array.isArray(window.FX_MODULES) && window.FX_MODULES.length) ? window.FX_MODULES : pool;
+  const byPath = (p, isFx) => (isFx ? fxPool : pool).find(m => m.path === p);
+  const atmo = obj.atmosphere;
+  if(atmo && Array.isArray(atmo.sources)){
+    atmo.sources.forEach(s => {
+      const m = byPath(s.path, false);
+      if(m){ s.name = m.name || m.id || s.name; s.module = m.name || m.id || s.module; }
+      if(Array.isArray(s.fx_chain)){
+        s.fx_chain.forEach(fx => {
+          const fm = byPath(fx.path, true);
+          if(fm){ fx.name = fm.name || fm.id || fx.name; }
+        });
+      }
+    });
+    if(Array.isArray(obj.modules)){
+      obj.modules = atmo.sources.map((s, i) => Object.assign({}, obj.modules[i] || {}, {
+        module: s.name || s.module || "",
+        path: s.path || "",
+        gain_db: s.gain_db,
+        pan: s.pan,
+        fx_chain: s.fx_chain || [],
+        param_overrides: s.param_overrides || {},
+      }));
+    }
+  }
+  return obj;
+}
+
+function saveProfile(saveAs){
   let name = saveAs ? document.getElementById('save_as').value.trim() : document.getElementById('prof').value;
   if(!name) return; if(!name.endsWith('.json')) name += '.json';
   CURRENT.id = document.getElementById('p_id').value.trim();
@@ -2773,7 +2804,10 @@ async function renderSelectedJob(){
         const pool = isFx
           ? ((Array.isArray(window.FX_MODULES) && window.FX_MODULES.length) ? window.FX_MODULES : (typeof MODULES !== "undefined" ? MODULES : []))
           : ((typeof MODULES !== "undefined" && Array.isArray(MODULES) && MODULES.length) ? MODULES : []);
-        if(rawPath && pool.some(m => m.path === rawPath)) return rawPath;
+        if(rawPath){
+          const exact = pool.find(m => m.path === rawPath);
+          if(exact) return exact.path;
+        }
         const norm = rawName.replace(/\([^)]+\)/g, "").trim().toLowerCase();
         const soMatch = (rawPath || rawName).match(/([a-z0-9_]+\.so)/i);
         const soName = soMatch ? soMatch[1].toLowerCase() : "";
@@ -2852,7 +2886,12 @@ async function renderSelectedJob(){
             atmoCopy.sources = atmoCopy.sources.map((s, i) => {
               const item = Object.assign({}, s);
               const resolved = synapsResolveModPath(item, false);
-              if(resolved) item.path = resolved;
+              if(resolved){
+                item.path = resolved;
+                const pool = (typeof MODULES !== "undefined" && Array.isArray(MODULES)) ? MODULES : [];
+                const hit = pool.find(m => m.path === resolved);
+                if(hit){ item.name = hit.name || hit.id || item.name; item.module = hit.name || hit.id || item.module; }
+              }
               item.fx_chain = synapsNormalizeFxList(item.fx_chain || []);
               item.param_overrides = Object.assign({}, item.param_overrides || {});
               if(item.morph_seed_offset === undefined) item.morph_seed_offset = i;
@@ -3056,7 +3095,18 @@ async function renderSelectedJob(){
       }
       const resp = await fetch("/api/job_file", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({action:"save", name:target, content:rawText})
+        body: (() => {
+        let outTxt = rawText;
+        try{
+          const parsed = JSON.parse(rawText);
+          if(parsed && typeof parsed === "object"){
+            synapsSyncPathsToNames(parsed);
+            outTxt = JSON.stringify(parsed, null, 2);
+            ed.value = outTxt;
+          }
+        }catch(_){}
+        return JSON.stringify({action:"save", name:target, content:outTxt});
+      })()
       });
       const d = await resp.json().catch(() => ({ok:false, error:"HTTP " + resp.status}));
       const ok = !!(resp.ok && d.ok);
