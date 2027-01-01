@@ -2767,7 +2767,43 @@ async function renderSelectedJob(){
   setTimeout(synapsFillMailRack, 350);
   setTimeout(synapsFillMailRack, 1800);
 
-  function synapsSyncJobObjToForm(raw){
+        function synapsResolveModPath(entry, isFx){
+        const rawPath = String((entry && entry.path) || "").trim();
+        const rawName = String((entry && (entry.module || entry.name || entry.id)) || "").trim();
+        const pool = isFx
+          ? ((Array.isArray(window.FX_MODULES) && window.FX_MODULES.length) ? window.FX_MODULES : (typeof MODULES !== "undefined" ? MODULES : []))
+          : ((typeof MODULES !== "undefined" && Array.isArray(MODULES) && MODULES.length) ? MODULES : []);
+        if(rawPath && pool.some(m => m.path === rawPath)) return rawPath;
+        const norm = rawName.replace(/\([^)]+\)/g, "").trim().toLowerCase();
+        const soMatch = (rawPath || rawName).match(/([a-z0-9_]+\.so)/i);
+        const soName = soMatch ? soMatch[1].toLowerCase() : "";
+        if(norm){
+          const hit = pool.find(m =>
+            String(m.id || "").toLowerCase() === norm ||
+            String(m.name || "").toLowerCase() === norm ||
+            String(m.name || "").toLowerCase().startsWith(norm + " ")
+          );
+          if(hit) return hit.path;
+        }
+        if(soName){
+          const hitSo = pool.find(m => String(m.file || m.path || "").toLowerCase().endsWith("/" + soName) || String(m.file || "").toLowerCase() === soName);
+          if(hitSo) return hitSo.path;
+        }
+        return rawPath;
+      }
+
+      function synapsNormalizeFxList(list){
+        if(!Array.isArray(list)) return [];
+        return list.map(fx => {
+          const item = Object.assign({}, fx);
+          const resolved = synapsResolveModPath(item, true);
+          if(resolved) item.path = resolved;
+          item.param_overrides = Object.assign({}, item.param_overrides || {});
+          return item;
+        });
+      }
+
+      function synapsSyncJobObjToForm(raw){
     if(!raw || typeof raw !== "object") return;
     const cfg = (raw.config && typeof raw.config === "object") ? raw.config : raw;
     const setVal = (id, v) => {
@@ -2808,11 +2844,23 @@ async function renderSelectedJob(){
     if(typeof CURRENT === "object" && CURRENT){
       Object.assign(CURRENT, cfg);
       if(Array.isArray(cfg.beat_ramp)) CURRENT.beat_ramp = cfg.beat_ramp;
-      if(Array.isArray(cfg.master_fx)) CURRENT.master_fx = cfg.master_fx;
+      if(Array.isArray(cfg.master_fx)) CURRENT.master_fx = synapsNormalizeFxList(JSON.parse(JSON.stringify(cfg.master_fx)));
       else if(Array.isArray(cfg.master_fx_chain)) CURRENT.master_fx = cfg.master_fx_chain;
       if(cfg.atmosphere && typeof cfg.atmosphere === "object"){
-        CURRENT.atmosphere = cfg.atmosphere;
-      } else if(Array.isArray(cfg.modules)){
+          const atmoCopy = JSON.parse(JSON.stringify(cfg.atmosphere));
+          if(Array.isArray(atmoCopy.sources)){
+            atmoCopy.sources = atmoCopy.sources.map((s, i) => {
+              const item = Object.assign({}, s);
+              const resolved = synapsResolveModPath(item, false);
+              if(resolved) item.path = resolved;
+              item.fx_chain = synapsNormalizeFxList(item.fx_chain || []);
+              item.param_overrides = Object.assign({}, item.param_overrides || {});
+              if(item.morph_seed_offset === undefined) item.morph_seed_offset = i;
+              return item;
+            });
+          }
+          CURRENT.atmosphere = atmoCopy;
+        } else if(Array.isArray(cfg.modules)){
         CURRENT.atmosphere = CURRENT.atmosphere || {};
         CURRENT.atmosphere.sources = cfg.modules.map((mod, i) => ({
           path: mod.path || (String(mod.module || "").match(/\(([^)]+\.so)\)/)?.[1] ? "/opt/synapsDSP/build/" + String(mod.module).match(/\(([^)]+\.so)\)/)[1] : ""),
