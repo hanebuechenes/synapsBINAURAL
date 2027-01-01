@@ -163,7 +163,7 @@ NON_ATMO_TOKENS = (
     "modal_rim_knock", "metallic_fm_bell", "membran_feld", "kaskaden_impuls",
     "koch_kante", "kryo_glas", "mechanica", "kalimba", "plaits_voice",
     "pulse_seq", "resonator", "resonator_bank", "sub_arp_plucked",
-    "tibetan_bowls", "planetensynth", "spark", "rydberg_click", "sub_voice",
+    "planetensynth", "spark", "rydberg_click", "sub_voice",
     "phasor_field", "chord", "bass", "pluck", "blip", "click", "stab",
     "mi_braids", "mi_plaits", "mi_rings", "mi_grids", "mi_marbles",
     "mi_peaks", "mi_tides", "mi_warps", "mi_elements",
